@@ -1,13 +1,58 @@
 # imhear-agent
 
-ImHear의 Python · FastAPI · GMS · pgvector 저장소입니다. 담당 범위는 A의 Market Agent·RAG·색인, B의 Trading Agent·Order Harness, 공동 Intent Router·GMS Client입니다.
+ImHear AI 서비스의 초기 개발 환경입니다. 현재는 FastAPI 시작점과 도구 설정만 포함합니다.
+제품 API, 샘플 금융 데이터, Agent, 수집기 및 외부 서비스 연결은 후속 이슈에서 구현합니다.
 
-## 계약과 검증
+## 준비
 
-Tool은 Pydantic 입력·출력 검증을 거친다. 현재 가격은 Spring 금융 Tool에서 받고, Trading Agent는 주문 초안만 요청한다.
+- Python 3.13 (uv가 설치되지 않은 경우 `python -m pip install --user uv==0.13.10`)
+- uv 0.13.10
+- Docker Desktop (컨테이너 실행 시에만 필요)
 
-[Agent 평가 기준](docs/evaluation.md)에 따라 Tool 계약, 응답 근거와 권한 경계를 검증한다.
+`uv`가 PATH에 없으면 아래 명령의 `uv`를 `python -m uv`로 바꿉니다.
+`.python-version`과 `uv.lock`을 함께 관리합니다.
 
-현재 폴더에는 협업 설정이 들어 있습니다. 서비스 코드와 테스트 하네스가 추가되면 이 위치에 설치, 실행, 검사 명령을 기록합니다. 네 저장소를 함께 여는 경우 상위 작업공간의 `docs/architecture/README.md`와 `docs/team-workflow.md`에서 공용 설계와 PR 흐름을 확인할 수 있습니다.
+## 설치와 실행
 
-[에이전트 개발 지침](AGENTS.md)
+```powershell
+uv sync --frozen
+uv run uvicorn imhear_agent.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+- 문서: http://127.0.0.1:8000/docs
+- OpenAPI: http://127.0.0.1:8000/openapi.json
+- 제품 경로는 아직 없으며 `/`는 404를 반환합니다.
+- `.env.example`은 설정 예시입니다. uvicorn은 셸의 `UVICORN_*` 변수를 읽습니다.
+  위 실행 명령의 명시적 포트/호스트가 우선하며, 로컬 `.env`를 자동으로 로드하지 않습니다.
+
+## 검사와 패키징
+
+```powershell
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest
+uv build
+```
+
+기동 검사는 외부 연결 없이 OpenAPI가 제공되고 제품 경로가 비어 있는지 확인합니다.
+
+## Docker
+
+```powershell
+docker compose up --build -d
+docker compose down
+```
+
+호스트 포트는 8000이며 컨테이너는 일반 사용자로 실행합니다.
+CI는 정적 검사·기동 검사·패키징·이미지 빌드를 수행합니다. 운영 배포는 구성하지 않습니다.
+
+## 협업
+
+[개발 지침](AGENTS.md)을 따릅니다. 초기 설정 작업은 [#1](https://github.com/im-hear/imhear-agent/issues/1)에서 관리합니다.
+
+[Agent 평가 기준](docs/evaluation.md)은 후속 기능 개발용 설계 자료이며 현재 구현 상태를 뜻하지 않습니다.
+
+## 초기 설정 검증 기록
+
+2026-12-01 로컬 검증: Ruff 정적 검사·서식, pytest 1개, wheel/sdist 패키징, Docker 이미지 빌드와 OpenAPI HTTP 200 통과.
+GitHub Actions는 설정만 추가했으며 원격 실행 결과는 아직 없습니다.
