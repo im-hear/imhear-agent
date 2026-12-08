@@ -2,6 +2,10 @@
 
 ## 구조와 책임
 
+[구조·모듈 기준](architecture.md)은 신규 코드 위치·상태 소유권·영속성 선택의 기본값이다.
+[예외처리 기준](error-handling.md)은 오류 분류·응답·재시도·로그·사용자 안내의 공통 계약이다.
+기존 코드의 전환은 소비자 호환성과 회귀 검증을 포함한 작은 PR로 진행한다.
+
 - Python·uv·FastAPI 버전은 pyproject.toml·uv.lock·CI를 따른다.
 - src/imhear_agent 아래에서 API/Pydantic schema, Intent Router, Market/Trading workflow,
   Tool adapter, RAG, 모델 client를 책임별로 나눈다. 실제 필요 전 빈 프레임워크를 만들지 않는다.
