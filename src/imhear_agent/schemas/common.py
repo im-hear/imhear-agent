@@ -27,6 +27,7 @@ class Contract(BaseModel):
         serialize_by_alias=True,
         extra="forbid",
         frozen=True,
+        revalidate_instances="always",
         str_strip_whitespace=True,
         hide_input_in_errors=True,
     )
