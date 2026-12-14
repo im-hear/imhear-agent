@@ -1,0 +1,51 @@
+{
+  "decision": {
+    "runId": "run-1",
+    "contextVersion": "v1",
+    "symbol": "005930",
+    "status": "SUCCESS",
+    "result": {
+      "decision": "HOLD",
+      "reasonSummary": "예시 분석에서 추가 행동을 제안하지 않습니다.",
+      "risks": ["단일 시점의 표본입니다."],
+      "evidenceRefs": ["quote-1", "doc-1@1"]
+    }
+  },
+  "tradingRequest": {
+    "context": {
+      "runId": "run-2",
+      "contextVersion": "v2",
+      "symbol": "005930",
+      "request": {"query": "이 종목 모의 매수 초안을 만들어 줘."},
+      "intent": "ORDER_DRAFT",
+      "cutoffAt": "2026-12-10T11:05:00+09:00"
+    },
+    "account": {
+      "accountSnapshotId": "account-snapshot-2",
+      "symbol": "005930",
+      "currency": "KRW",
+      "asOf": "2026-12-10T11:04:59+09:00",
+      "orderableAmount": "100000.00",
+      "heldQuantity": 0
+    },
+    "side": "BUY"
+  },
+  "tradingResponse": {
+    "runId": "run-2",
+    "contextVersion": "v2",
+    "symbol": "005930",
+    "status": "NEEDS_INPUT",
+    "message": "몇 주를 원하시나요?"
+  },
+  "failure": {
+    "runId": "run-1",
+    "contextVersion": "v1",
+    "symbol": "005930",
+    "status": "FAILED",
+    "error": {
+      "code": "UPSTREAM_TIMEOUT",
+      "detail": "자료 조회 시간이 초과됐습니다.",
+      "retryable": false
+    }
+  }
+}
