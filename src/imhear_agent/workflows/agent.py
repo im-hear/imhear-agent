@@ -7,6 +7,7 @@ from typing import Protocol, final
 
 from pydantic import ValidationError
 
+from imhear_agent.clients.llm import LLMClient, LLMError
 from imhear_agent.schemas import (
     AccountSnapshot,
     AgentContext,
@@ -28,10 +29,6 @@ class AgentRole(StrEnum):
     NEWS = "news"
     DECISION = "decision"
     TRADING = "trading"
-
-
-class LLMClient(Protocol):
-    async def generate(self, *, prompt: str) -> str: ...
 
 
 class ToolExecutor(Protocol):
@@ -71,6 +68,9 @@ class Agent[Input: (AgentContext, DecisionRequest, TradingRequest), Output: Agen
             response = self.output_type.model_validate(raw)
         except ValidationError:
             return self._failure(context, "INVALID_AGENT_OUTPUT", "응답 형식을 확인할 수 없습니다.")
+        except LLMError as exc:
+            # Retrying an entire agent could repeat a side effect from an earlier step.
+            return self._failure(context, exc.code, "모델 응답을 받을 수 없습니다.")
         except TimeoutError:
             return self._failure(context, "UPSTREAM_TIMEOUT", "응답 시간이 초과됐습니다.")
         except AgentExecutionError:
