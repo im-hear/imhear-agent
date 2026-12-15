@@ -22,12 +22,12 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples"
 
 @pytest.fixture
 def handoff():
-    return json.loads((EXAMPLES / "agent-handoff.json").read_text())
+    return json.loads((EXAMPLES / "agent-handoff.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
 def results():
-    return json.loads((EXAMPLES / "agent-results.json").read_text())
+    return json.loads((EXAMPLES / "agent-results.json").read_text(encoding="utf-8"))
 
 
 def test_examples_round_trip(handoff, results):
