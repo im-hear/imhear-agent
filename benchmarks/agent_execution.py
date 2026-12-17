@@ -10,9 +10,9 @@ from unittest.mock import Mock
 
 import pydantic
 
+from imhear_agent.clients.llm import LLMClient
 from imhear_agent.schemas import AgentContext, DecisionRequest, MarketResponse, NewsResponse
 from imhear_agent.workflows.agent import (
-    LLMClient,
     MarketAgent,
     NewsAgent,
     ToolExecutor,

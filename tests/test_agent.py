@@ -8,8 +8,11 @@ from unittest.mock import AsyncMock
 import pytest
 from pydantic import ValidationError
 
+from imhear_agent.clients.llm import LLMRequest, LLMResponse, Message
+from imhear_agent.clients.mock import MockLLMClient
 from imhear_agent.schemas import (
     AgentContext,
+    Decision,
     DecisionRequest,
     DecisionResponse,
     MarketResponse,
@@ -42,7 +45,10 @@ def results():
 class ExampleMarket(MarketAgent):
     async def _run(self, request: AgentContext) -> MarketResponse:
         data = await self.tools.execute(name="fixture", arguments={"symbol": request.symbol})
-        text = await self.llm.generate(prompt="예시 자료를 요약하세요.")
+        reply = await self.llm.generate(
+            LLMRequest(messages=(Message(role="user", content="예시 자료를 요약하세요."),))
+        )
+        text = reply.message.content
         response = MarketResponse.model_validate(data)
         assert response.result
         result = response.result.model_copy(update={"interpretation": text})
@@ -57,7 +63,18 @@ class ExampleNews(NewsAgent):
 
 class ExampleDecision(DecisionAgent):
     async def _run(self, request: DecisionRequest) -> DecisionResponse:
-        return DecisionResponse.model_validate_json(await self.llm.generate(prompt="예시 판단"))
+        reply = await self.llm.generate_structured(
+            LLMRequest(messages=(Message(role="user", content="예시 판단"),)),
+            schema=Decision,
+        )
+        ctx = request.context
+        return DecisionResponse(
+            run_id=ctx.run_id,
+            context_version=ctx.context_version,
+            symbol=ctx.symbol,
+            status="SUCCESS",
+            result=reply.result,
+        )
 
 
 class ExampleTrading(TradingAgent):
@@ -75,7 +92,9 @@ class ExampleTrading(TradingAgent):
 @pytest.fixture
 def market(request_data):
     llm = AsyncMock()
-    llm.generate.return_value = "테스트 결과"
+    llm.generate.return_value = LLMResponse(
+        model="fixture", message=Message(role="assistant", content="테스트 결과")
+    )
     tools = AsyncMock()
     tools.execute.return_value = request_data.market.model_dump()
     return ExampleMarket(llm=llm, tools=tools)
@@ -86,8 +105,13 @@ def test_parallel_join_and_decision(request_data, market, results):
     original = request_data.model_dump_json()
     news = ExampleNews(llm=AsyncMock(), tools=AsyncMock())
     news.tools.execute.return_value = request_data.news.model_dump()
-    decision = ExampleDecision(llm=AsyncMock(), tools=AsyncMock())
-    decision.llm.generate.return_value = json.dumps(results["decision"])
+    llm = MockLLMClient(
+        {
+            "model": "fixture",
+            "message": {"role": "assistant", "content": json.dumps(results["decision"]["result"])},
+        }
+    )
+    decision = ExampleDecision(llm=llm, tools=AsyncMock())
 
     async def run():
         m, n = await asyncio.gather(market.run(ctx), news.run(ctx))
@@ -137,7 +161,9 @@ def test_bad_output_does_not_replace_scope(market, request_data, change):
 
 
 def test_model_copy_cannot_bypass_validation(market, request_data):
-    market.llm.generate.return_value = "   "
+    reply = market.llm.generate.return_value
+    invalid = reply.message.model_copy(update={"content": "   "})
+    market.llm.generate.return_value = reply.model_copy(update={"message": invalid})
     response = asyncio.run(market.run(request_data.context))
     assert response.error.code == "INVALID_AGENT_OUTPUT"
 

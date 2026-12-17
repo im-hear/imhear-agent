@@ -50,7 +50,7 @@ print(response.status, response.message)
 ### 의존성 주입
 
 - 생성자에 `llm`과 `tools`를 키워드로 전달한다. 실제 클라이언트의 생성과 종료는 호출자가 맡는다.
-- `await self.llm.generate(prompt=...)`는 문자열을 반환한다. 구조화 응답은 해당 역할의 스키마로 파싱해 반환한다. 실행 식별자와 권한 정보는 서버 입력에서 얻는다.
+- `await self.llm.generate(request)`는 LLMResponse를 반환한다. 구조화 출력은 [LLM Client](llm-client.md)의 `generate_structured(request, schema=...)`를 사용한다. 실행 식별자와 권한 정보는 서버 입력에서 얻는다.
 - `await self.tools.execute(name=..., arguments=...)`는 매핑을 반환한다. 호출자가 역할과 실행 범위에 맞는 실행기를 주입해야 한다. Protocol 자체가 권한을 검사하지 않는다. 계좌·질문 원문을 통째로 모델 또는 로그에 보내지 않는다.
 - 각 구현은 요청별 데이터를 지역 변수에 둔다. 같은 인스턴스를 여러 요청에서 공유할 때 다른 실행의 상태나 권한이 남지 않게 한다.
 
@@ -85,6 +85,7 @@ request = merge_analyses(ctx, market=market, news=news)
 | --- | --- | --- |
 | 입력 검증 실패 | ValidationError | 실행 전 중단하고 호출자가 입력을 수정한다 |
 | 역할·출력 스키마·분석 기준 위반 | FAILED / INVALID_AGENT_OUTPUT | 해당 결과를 폐기한다 |
+| 모델 호출 또는 응답 검증 오류 | FAILED / LLMError의 코드 | 모델 오류와 전체 실행 재시도를 구분한다 |
 | 의존성 시간 초과 | FAILED / UPSTREAM_TIMEOUT | 외부 상태 변경 여부를 먼저 확인한다 |
 | 어댑터가 예상한 외부 장애를 AgentExecutionError로 전달 | FAILED / AGENT_EXECUTION_FAILED | 원문을 응답에 넣지 않는다 |
 | 추가 입력 필요 | NEEDS_INPUT과 안내 문구 | 사용자 응답을 기다린다 |

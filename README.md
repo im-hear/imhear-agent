@@ -5,6 +5,8 @@ ImHear AI 서비스의 초기 개발 환경입니다. FastAPI 시작점과 [Agen
 
 [Agent 구현 및 독립 실행 예제](docs/agent-execution.md)에서 역할별 비동기 실행 규격과 결과 병합 방법을 확인할 수 있습니다.
 
+[LLM Client와 Mock 사용법](docs/llm-client.md)에서 모델과 API 키 없이 응답을 재현할 수 있습니다.
+
 ## 준비
 
 - Python 3.13 (uv가 설치되지 않은 경우 `python -m pip install --user uv==0.13.10`)
