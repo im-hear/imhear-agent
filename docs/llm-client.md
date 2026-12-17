@@ -24,6 +24,7 @@ async def example():
             "model": "fixture",
             "message": {
                 "role": "assistant",
+                "content": "문서를 확인할게요.",
                 "toolCalls": [{"id": "c1", "name": "lookup", "arguments": {"id": "doc-1"}}],
             },
         },
@@ -63,7 +64,7 @@ asyncio.run(example())
 ## 호출 규칙
 
 - `LLMRequest`는 비어 있지 않은 messages와 선택적인 model, tools를 받는다. system은 맨 앞에 한 번만 허용한다. 사용자 입력이나 문서 내용을 system 지침으로 승격하지 않는다.
-- `generate`는 assistant 메시지와 메타데이터를 반환한다. 메시지는 비어 있지 않은 content 또는 하나 이상의 toolCalls 중 하나를 갖는다. 텍스트는 `response.message.content`에서 읽는다.
+- `generate`의 응답은 먼저 `response.message.tool_calls`를 확인한다. 호출이 있으면 함께 온 `content`는 중간 안내로 취급하고 원래 assistant 메시지 전체를 후속 요청에 포함한다. 이때 텍스트는 생략하거나 null 또는 빈 문자열로 보낼 수 있다. 호출이 없으면 공백 이외의 텍스트가 필요하다.
 - 요청에 명시한 도구 이름만 응답으로 허용한다. 호출 ID는 이력 안에서 유일해야 하며 각 호출에 대해 toolCallId가 일치하는 결과를 한 번씩 전달한 뒤 다음 메시지를 보낸다. 실제 인자 스키마 검증, 권한과 실행은 #18에서 처리한다. 호출 요청 자체는 실행 허가가 아니다.
 - `generate_structured`는 Pydantic 모델의 JSON Schema를 어댑터에 전달한다. 최종 JSON 본문을 strict 모드로 파싱하고 `result`에 담는다. 도구 호출은 이 모드에서 거부한다. 미정의 필드 처리 정책은 출력 모델을 따르므로 공통 Contract를 권장한다.
 - 응답 model은 필수다. usage와 latencyMs는 미제공이면 null이다. 토큰 수와 지연 시간은 0 이상의 정수다. 예제의 수치는 합성값이다.

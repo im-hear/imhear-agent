@@ -57,13 +57,17 @@ def test_text_and_structured_responses():
     assert USER.content not in repr(client.calls)
 
 
-def test_tool_round_trip_and_call_history():
-    client = MockLLMClient(LLMResponse(model="fixture", message=ASK), reply("완료"))
+@pytest.mark.parametrize("content", [None, "", "  자료를 확인할게요.  "])
+def test_tool_round_trip_and_call_history(content):
+    message = {"role": "assistant", "content": content, "toolCalls": [CALL.model_dump()]}
+    client = MockLLMClient({"model": "fixture", "message": message}, reply("완료"))
     first = LLMRequest(messages=(USER,), tools=(TOOL,))
     call = asyncio.run(client.generate(first))
+    assert call.message.content == content
     assert call.message.tool_calls == (CALL,)
     second = LLMRequest(messages=(USER, call.message, RESULT))
     assert asyncio.run(client.generate(second)).message.content == "완료"
+    assert client.calls[1].request.messages[1] == call.message
     assert client.calls[1].request.messages[-1].tool_call_id == CALL.id
     assert len(client.calls) == 2
     with pytest.raises(AssertionError, match="no mock replies"):
@@ -192,8 +196,14 @@ def test_arguments_preserve_content_and_history_is_isolated():
     assert client.calls[0].request.messages[1].tool_calls[0].arguments["term"] == "  keyword  "
 
 
-def test_structured_mode_rejects_calls_even_for_advertised_tool():
-    client = MockLLMClient(LLMResponse(model="fixture", message=ASK))
+@pytest.mark.parametrize("content", [None, '{"count":1}'])
+def test_structured_mode_rejects_calls_even_for_advertised_tool(content):
+    client = MockLLMClient(
+        {
+            "model": "fixture",
+            "message": {"role": "assistant", "content": content, "toolCalls": [CALL]},
+        }
+    )
     with pytest.raises(LLMError, match="INVALID_LLM_RESPONSE"):
         asyncio.run(
             client.generate_structured(LLMRequest(messages=(USER,), tools=(TOOL,)), schema=Summary)

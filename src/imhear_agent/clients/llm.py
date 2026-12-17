@@ -39,8 +39,8 @@ class Message(Contract):
     @model_validator(mode="after")
     def check_role(self) -> Self:
         if self.tool_calls:
-            if self.role != "assistant" or self.content is not None:
-                raise ValueError("Only assistant calls may replace content")
+            if self.role != "assistant":
+                raise ValueError("Only assistant messages may contain tool calls")
             if len({call.id for call in self.tool_calls}) != len(self.tool_calls):
                 raise ValueError("Duplicate tool call ID")
         elif not self.content or not self.content.strip():
