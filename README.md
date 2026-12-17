@@ -1,6 +1,6 @@
 # imhear-agent
 
-ImHear AI 서비스의 초기 개발 환경입니다. 현재는 FastAPI 시작점과 도구 설정만 포함합니다.
+ImHear AI 서비스의 초기 개발 환경입니다. FastAPI 시작점과 [Agent 공통 스키마 및 JSON 예시](docs/agent-schemas.md)를 포함합니다.
 제품 API, 샘플 금융 데이터, Agent, 수집기 및 외부 서비스 연결은 후속 이슈에서 구현합니다.
 
 ## 준비
