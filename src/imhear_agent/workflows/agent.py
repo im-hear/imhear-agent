@@ -2,7 +2,6 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from enum import StrEnum
 from typing import Protocol, final
 
 from pydantic import ValidationError
@@ -22,13 +21,7 @@ from imhear_agent.schemas import (
     TradingRequest,
     TradingResponse,
 )
-
-
-class AgentRole(StrEnum):
-    MARKET = "market"
-    NEWS = "news"
-    DECISION = "decision"
-    TRADING = "trading"
+from imhear_agent.schemas.common import AgentRole as AgentRole
 
 
 class ToolExecutor(Protocol):
