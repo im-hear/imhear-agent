@@ -42,6 +42,14 @@ class AgentContext(RunScope):
                 raise ValueError("Quote was not available at cutoff")
         return self
 
+    def check_scope(self, response: RunScope) -> None:
+        if (response.run_id, response.context_version, response.symbol) != (
+            self.run_id,
+            self.context_version,
+            self.symbol,
+        ):
+            raise ValueError("Mismatched run, context version or symbol")
+
 
 class AccountSnapshot(Contract):
     """Spring-authorized projection for this symbol only."""

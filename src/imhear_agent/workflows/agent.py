@@ -1,0 +1,131 @@
+"""One typed asynchronous step. Scheduling and retries belong to the caller."""
+
+from abc import ABC, abstractmethod
+from collections.abc import Mapping
+from enum import StrEnum
+from typing import Protocol, final
+
+from pydantic import ValidationError
+
+from imhear_agent.clients.llm import LLMClient, LLMError
+from imhear_agent.schemas import (
+    AccountSnapshot,
+    AgentContext,
+    AgentError,
+    AgentResponse,
+    DecisionRequest,
+    DecisionResponse,
+    MarketAnalysis,
+    MarketResponse,
+    NewsAnalysis,
+    NewsResponse,
+    TradingRequest,
+    TradingResponse,
+)
+
+
+class AgentRole(StrEnum):
+    MARKET = "market"
+    NEWS = "news"
+    DECISION = "decision"
+    TRADING = "trading"
+
+
+class ToolExecutor(Protocol):
+    async def execute(self, *, name: str, arguments: Mapping[str, object]) -> Mapping[str, object]:
+        """The caller injects an executor already scoped to this agent and run."""
+        ...
+
+
+class AgentExecutionError(Exception):
+    """Expected dependency failure. Never copy provider messages to the response."""
+
+
+class Agent[Input: (AgentContext, DecisionRequest, TradingRequest), Output: AgentResponse](ABC):
+    role: AgentRole
+    input_type: type[Input]
+    output_type: type[Output]
+
+    def __init__(self, *, llm: LLMClient, tools: ToolExecutor) -> None:
+        self.llm = llm
+        self.tools = tools
+
+    @abstractmethod
+    async def _run(self, request: Input) -> Output:
+        """Implement one step without mutating shared state."""
+        ...
+
+    @final
+    async def run(self, request: Input) -> Output:
+        # Without a valid scope we cannot safely construct a correlated error.
+        validated = self.input_type.model_validate(request)
+        context = validated if isinstance(validated, AgentContext) else validated.context
+        try:
+            raw = await self._run(validated)
+            # Pydantic may coerce generic responses with an empty result across roles.
+            if not isinstance(raw, self.output_type):
+                return self._failure(context, "INVALID_AGENT_OUTPUT", "응답 유형이 다릅니다.")
+            response = self.output_type.model_validate(raw)
+        except ValidationError:
+            return self._failure(context, "INVALID_AGENT_OUTPUT", "응답 형식을 확인할 수 없습니다.")
+        except LLMError as exc:
+            # Retrying an entire agent could repeat a side effect from an earlier step.
+            return self._failure(context, exc.code, "모델 응답을 받을 수 없습니다.")
+        except TimeoutError:
+            return self._failure(context, "UPSTREAM_TIMEOUT", "응답 시간이 초과됐습니다.")
+        except AgentExecutionError:
+            return self._failure(context, "AGENT_EXECUTION_FAILED", "작업을 완료하지 못했습니다.")
+
+        try:
+            context.check_scope(response)
+            if isinstance(response.result, MarketAnalysis | NewsAnalysis):
+                response.result.check_context(context)
+        except ValueError:
+            return self._failure(context, "INVALID_AGENT_OUTPUT", "분석 기준과 응답이 다릅니다.")
+        return response
+
+    def _failure(self, context: AgentContext, code: str, detail: str) -> Output:
+        return self.output_type(
+            run_id=context.run_id,
+            context_version=context.context_version,
+            symbol=context.symbol,
+            status="FAILED",
+            error=AgentError(code=code, detail=detail, retryable=False),
+        )
+
+
+class MarketAgent(Agent[AgentContext, MarketResponse]):
+    role = AgentRole.MARKET
+    input_type = AgentContext
+    output_type = MarketResponse
+
+
+class NewsAgent(Agent[AgentContext, NewsResponse]):
+    role = AgentRole.NEWS
+    input_type = AgentContext
+    output_type = NewsResponse
+
+
+class DecisionAgent(Agent[DecisionRequest, DecisionResponse]):
+    role = AgentRole.DECISION
+    input_type = DecisionRequest
+    output_type = DecisionResponse
+
+
+class TradingAgent(Agent[TradingRequest, TradingResponse]):
+    role = AgentRole.TRADING
+    input_type = TradingRequest
+    output_type = TradingResponse
+
+
+def merge_analyses(
+    context: AgentContext,
+    *,
+    market: MarketResponse,
+    news: NewsResponse,
+    account: AccountSnapshot | None = None,
+) -> DecisionRequest:
+    """Join two role-owned outputs once, preserving failures and the original context."""
+    if not isinstance(market, MarketResponse) or not isinstance(news, NewsResponse):
+        raise TypeError("Expected one typed response from each analysis role")
+    return DecisionRequest(context=context, market=market, news=news, account=account)
