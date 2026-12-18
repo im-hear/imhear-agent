@@ -7,6 +7,8 @@ from unittest.mock import AsyncMock
 import pytest
 from pydantic import Field, ValidationError
 
+from imhear_agent.clients.llm import LLMRequest, Message
+from imhear_agent.clients.mock import MockLLMClient
 from imhear_agent.schemas.common import AgentRole
 from imhear_agent.tools.contracts import (
     Tool,
@@ -184,4 +186,27 @@ def test_propagates_cancellation_and_bugs(error):
     tool.handler.side_effect = error()
     with pytest.raises(error):
         invoke(tool, {"documentId": 1}, AgentRole.TRADING)
+    tool.handler.assert_awaited_once()
+
+
+def test_llm_tool_call_and_result():
+    tool = make_tool()
+    executor = scoped(tool)
+    client = MockLLMClient(
+        {
+            "model": "mock",
+            "message": {
+                "role": "assistant",
+                "toolCalls": [{"id": "c1", "name": tool.name, "arguments": {"documentId": 1}}],
+            },
+        }
+    )
+    request = LLMRequest(
+        messages=(Message(role="user", content="문서 제목 조회"),),
+        tools=executor.registry.definitions(executor.role),
+    )
+    reply = asyncio.run(client.generate(request))
+    (call,) = reply.message.tool_calls
+    data = asyncio.run(executor.execute(name=call.name, arguments=call.arguments))
+    assert data == {"title": " 공시 "}
     tool.handler.assert_awaited_once()

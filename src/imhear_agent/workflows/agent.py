@@ -22,9 +22,16 @@ from imhear_agent.schemas import (
     TradingResponse,
 )
 from imhear_agent.schemas.common import AgentRole as AgentRole
+from imhear_agent.tools.executor import ToolCallError
 
 
 class ToolExecutor(Protocol):
+    @property
+    def role(self) -> AgentRole: ...
+
+    @property
+    def run_id(self) -> str: ...
+
     async def execute(self, *, name: str, arguments: Mapping[str, object]) -> Mapping[str, object]:
         """The caller injects an executor already scoped to this agent and run."""
         ...
@@ -53,6 +60,10 @@ class Agent[Input: (AgentContext, DecisionRequest, TradingRequest), Output: Agen
         # Without a valid scope we cannot safely construct a correlated error.
         validated = self.input_type.model_validate(request)
         context = validated if isinstance(validated, AgentContext) else validated.context
+        if self.tools.role != self.role or self.tools.run_id != context.run_id:
+            return self._failure(
+                context, "TOOL_SCOPE_MISMATCH", "도구 실행 범위가 다릅니다.", blocked=True
+            )
         try:
             raw = await self._run(validated)
             # Pydantic may coerce generic responses with an empty result across roles.
@@ -61,6 +72,13 @@ class Agent[Input: (AgentContext, DecisionRequest, TradingRequest), Output: Agen
             response = self.output_type.model_validate(raw)
         except ValidationError:
             return self._failure(context, "INVALID_AGENT_OUTPUT", "응답 형식을 확인할 수 없습니다.")
+        except ToolCallError as exc:
+            error = exc.outcome.error
+            if error is None:
+                raise
+            return self._failure(
+                context, error.code, error.detail, blocked=exc.outcome.status == "BLOCKED"
+            )
         except LLMError as exc:
             # Retrying an entire agent could repeat a side effect from an earlier step.
             return self._failure(context, exc.code, "모델 응답을 받을 수 없습니다.")
@@ -77,12 +95,14 @@ class Agent[Input: (AgentContext, DecisionRequest, TradingRequest), Output: Agen
             return self._failure(context, "INVALID_AGENT_OUTPUT", "분석 기준과 응답이 다릅니다.")
         return response
 
-    def _failure(self, context: AgentContext, code: str, detail: str) -> Output:
+    def _failure(
+        self, context: AgentContext, code: str, detail: str, *, blocked: bool = False
+    ) -> Output:
         return self.output_type(
             run_id=context.run_id,
             context_version=context.context_version,
             symbol=context.symbol,
-            status="FAILED",
+            status="BLOCKED" if blocked else "FAILED",
             error=AgentError(code=code, detail=detail, retryable=False),
         )
 
