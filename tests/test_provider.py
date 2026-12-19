@@ -238,3 +238,27 @@ def test_cancel():
 
     with pytest.raises(asyncio.CancelledError):
         run(handler)
+
+
+def test_invalid_or_oversized_body():
+    for content in (b"{", b" " * (2 * 1024 * 1024 + 1)):
+        with pytest.raises(LLMError) as exc:
+            run(lambda req, raw=content: httpx.Response(200, content=raw))
+        assert exc.value.code == LLMErrorCode.INVALID_RESPONSE
+
+
+def test_transport_closed_after_error():
+    class Transport(httpx.MockTransport):
+        closed = False
+
+        async def aclose(self):
+            self.closed = True
+
+    async def invoke():
+        transport = Transport(lambda req: httpx.Response(401))
+        with pytest.raises(LLMError):
+            async with ChatCompletionsClient(SETTINGS, transport=transport) as client:
+                await client.generate(REQUEST)
+        assert transport.closed
+
+    asyncio.run(invoke())
