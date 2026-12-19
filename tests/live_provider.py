@@ -20,7 +20,14 @@ def test_live_provider():
     async def exercise():
         async with ChatCompletionsClient(LLMSettings.from_env()) as client:
             text = await client.generate(
-                LLMRequest(messages=(Message(role="user", content="OK 두 글자만 출력하세요."),))
+                LLMRequest(
+                    messages=(
+                        Message(
+                            role="user",
+                            content='따옴표 안의 문자열만 출력하세요. 따옴표는 빼세요. "OK"',
+                        ),
+                    )
+                )
             )
             assert text.message.content.strip() == "OK"
             structured = await client.generate_structured(
