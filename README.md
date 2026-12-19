@@ -11,6 +11,8 @@ ImHear AI 서비스의 초기 개발 환경입니다. FastAPI 시작점과 [Agen
 
 [Agent 독립 실행 가이드](docs/offline-agents.md)에서 외부 서비스 없이 Decision과 Trading 예제를 실행할 수 있습니다.
 
+[LLM Provider 설정 및 실모델 검증](docs/llm-provider.md)에서 API 설정과 별도 실행 절차를 확인할 수 있습니다.
+
 ## 준비
 
 - Python 3.13 (uv가 설치되지 않은 경우 `python -m pip install --user uv==0.13.10`)
