@@ -150,3 +150,10 @@ def test_status_is_not_upgraded(context, quote_json, status):
         quote_json.update(source="kis-rest-price", asOf=None, sourceEventId=None)
     quote = execute(context, httpx.Response(200, json=quote_json)).result["quote"]
     assert quote["status"] == status and quote["asOf"] == quote_json["asOf"]
+
+
+def test_no_data_is_distinct_from_failure(context):
+    outcome = execute(context, httpx.Response(404, json={"code": "QUOTE_NOT_FOUND"}))
+    assert outcome.status == "NO_DATA" and outcome.error is outcome.result is None
+    unknown = execute(context, httpx.Response(404, json={"code": "ROUTE_NOT_FOUND"}))
+    assert unknown.status == "FAILED" and unknown.error.code == "TOOL_FAILED"

@@ -146,3 +146,13 @@ def test_deadline():
 
     with pytest.raises(TimeoutError):
         fetch(hang, settings=MarketSettings(base_url="http://localhost", timeout_seconds=0.01))
+
+
+def test_required_fields_and_size(quote_json):
+    for field in ("eventId", "price", "asOf", "receivedAt", "status", "symbol", "source"):
+        body = quote_json.copy()
+        del body[field]
+        with pytest.raises(InvalidQuote):
+            fetch(lambda req, data=body: httpx.Response(200, json=data))
+    with pytest.raises(InvalidQuote):
+        fetch(lambda req: httpx.Response(200, json={**quote_json, "extra": "a" * 65536}))
