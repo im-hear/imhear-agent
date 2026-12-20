@@ -88,6 +88,7 @@ assert outcome.status == "SUCCESS" and outcome.result == {"title": "모의 공�
 | --- | --- |
 | 역할 또는 실행 ID 불일치 | Agent가 `BLOCKED / TOOL_SCOPE_MISMATCH` 반환 |
 | 역할에 없는 등록 Tool | `BLOCKED / TOOL_FORBIDDEN` |
+| [현재가 조회](spring-quote.md) 시 시세 미수신 | `NO_DATA` (결과와 오류 없음) |
 | 미등록 이름 | `FAILED / TOOL_NOT_FOUND` |
 | 요청 또는 응답 위반 | `FAILED / INVALID_TOOL_INPUT` 또는 `INVALID_TOOL_OUTPUT` |
 | 조회 타임아웃 또는 어댑터 오류 | `FAILED / TOOL_TIMEOUT` 또는 `TOOL_FAILED` |
