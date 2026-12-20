@@ -63,3 +63,28 @@ def decision_llm():
             "message": {"role": "assistant", "content": json.dumps(data["decision"]["result"])},
         }
     )
+
+
+@pytest.fixture
+def quote_json():
+    """Synthetic response matching Spring MarketData.Quote v1."""
+    return {
+        "schemaVersion": 1,
+        "dataset": "live-paper",
+        "symbol": "005930",
+        "price": "123456789012",
+        "currency": "KRW",
+        "asOf": "2026-12-10T01:59:00Z",
+        "receivedAt": "2026-12-10T01:59:01Z",
+        "eventId": "a" * 64,
+        "source": "kis-ticks",
+        "status": "fresh",
+        "coverage": "unknown",
+        "sample": False,
+        "maxAgeSeconds": 30,
+        "policyVersion": "provisional-v1",
+        "previousClose": None,
+        "chartAsOf": "2026-12-10T01:59:00Z",
+        "sourceEventId": "a" * 64,
+        "orderKey": None,
+    }
