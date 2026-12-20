@@ -1,6 +1,7 @@
 """Spring's read-only quote API. No broker credentials or model-controlled URLs."""
 
 import asyncio
+import logging
 import os
 from typing import Annotated, Self
 
@@ -98,10 +99,16 @@ def _decode(status: int, raw: bytes, symbol: str) -> QuoteSnapshot | None:
     )
 
 
+def _omit_quote_url(record: logging.LogRecord) -> bool:
+    # HTTPX includes the entire URL in its INFO request log. Keep other clients' logs.
+    return not (record.levelno == logging.INFO and "/api/v1/quotes/" in record.getMessage())
+
+
 class SpringMarketClient:
     def __init__(
         self, settings: MarketSettings, *, transport: httpx.AsyncBaseTransport | None = None
     ):
+        logging.getLogger("httpx").addFilter(_omit_quote_url)
         self.timeout_seconds = settings.timeout_seconds
         self._http = httpx.AsyncClient(
             base_url=str(settings.base_url).rstrip("/") + "/",

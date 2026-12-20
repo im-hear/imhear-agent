@@ -54,7 +54,7 @@ class ToolRequest(ToolPayload):
 
 class ToolResult(ToolPayload):
     run_id: Text
-    status: Literal["SUCCESS", "BLOCKED", "FAILED"]
+    status: Literal["SUCCESS", "NO_DATA", "BLOCKED", "FAILED"]
     result: dict[str, JsonValue] | None = Field(default=None, repr=False)
     error: AgentError | None = None
 
@@ -63,6 +63,9 @@ class ToolResult(ToolPayload):
         if self.status == "SUCCESS":
             if self.result is None or self.error is not None:
                 raise ValueError("Success requires only a validated result")
+        elif self.status == "NO_DATA":
+            if self.result is not None or self.error is not None:
+                raise ValueError("An empty lookup has no result or error")
         elif self.result is not None or self.error is None:
             raise ValueError("Failure requires only an error")
         return self
@@ -70,3 +73,15 @@ class ToolResult(ToolPayload):
 
 class ToolExecutionError(Exception):
     """Adapters translate expected dependency failures without exposing provider details."""
+
+
+class ToolNoData(ToolExecutionError):
+    """A read completed with no matching records."""
+
+
+class ToolInputError(ToolExecutionError):
+    """A validated argument is outside the request scope."""
+
+
+class ToolOutputError(ToolExecutionError):
+    """The upstream response failed adapter-level validation."""

@@ -73,6 +73,14 @@ class Agent[Input: (AgentContext, DecisionRequest, TradingRequest), Output: Agen
         except ValidationError:
             return self._failure(context, "INVALID_AGENT_OUTPUT", "응답 형식을 확인할 수 없습니다.")
         except ToolCallError as exc:
+            if exc.outcome.status == "NO_DATA":
+                return self.output_type(
+                    run_id=context.run_id,
+                    context_version=context.context_version,
+                    symbol=context.symbol,
+                    status="NO_DATA",
+                    message="조회된 데이터가 없습니다.",
+                )
             error = exc.outcome.error
             if error is None:
                 raise

@@ -11,7 +11,16 @@ from pydantic_core import PydanticSerializationError
 
 from imhear_agent.schemas.common import AgentError, AgentRole
 
-from .contracts import Tool, ToolExecutionError, ToolName, ToolRequest, ToolResult
+from .contracts import (
+    Tool,
+    ToolExecutionError,
+    ToolInputError,
+    ToolName,
+    ToolNoData,
+    ToolOutputError,
+    ToolRequest,
+    ToolResult,
+)
 from .registry import ToolRegistry
 
 logger = logging.getLogger(__name__)
@@ -92,6 +101,14 @@ class ScopedToolExecutor:
             )
         except TimeoutError:
             code = "TOOL_TIMEOUT"
+        except ToolNoData:
+            if tool.name != ToolName.CREATE_DRAFT:
+                return ToolResult(run_id=self.run_id, status="NO_DATA")
+            code = "DRAFT_OUTCOME_UNKNOWN"
+        except ToolInputError:
+            code = "INVALID_TOOL_INPUT"
+        except ToolOutputError:
+            code = "INVALID_TOOL_OUTPUT"
         except ToolExecutionError:
             code = "TOOL_FAILED"
         except (ValidationError, PydanticSerializationError):
