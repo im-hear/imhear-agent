@@ -164,7 +164,7 @@ def test_agent_does_not_retry_whole_workflow_on_model_timeout():
             raise AssertionError("timeout expected")
 
     client = MockLLMClient(TimeoutError("private input"))
-    agent = Example(llm=client, tools=AsyncMock())
+    agent = Example(llm=client, tools=AsyncMock(role=Example.role, run_id="run"))
     context = AgentContext(
         run_id="run",
         context_version="v1",
