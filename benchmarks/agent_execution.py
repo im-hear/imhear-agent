@@ -52,9 +52,11 @@ async def measure(data: DecisionRequest, concurrency: int) -> list[tuple[float, 
             await asyncio.sleep(0)
             return data.news
 
-    llm, tools = Mock(spec=LLMClient), Mock(spec=ToolExecutor)
+    llm = Mock(spec=LLMClient)
+    tools = Mock(spec=ToolExecutor, role=MarketAgent.role, run_id=data.context.run_id)
+    news_tools = Mock(spec=ToolExecutor, role=NewsAgent.role, run_id=data.context.run_id)
     market = FixedMarket(llm=llm, tools=tools)
-    news = FixedNews(llm=llm, tools=tools)
+    news = FixedNews(llm=llm, tools=news_tools)
     ctx = data.context
 
     async def one():
@@ -69,7 +71,7 @@ async def measure(data: DecisionRequest, concurrency: int) -> list[tuple[float, 
     for batch in range(10 + SAMPLES // concurrency):
         results = await asyncio.gather(*(one() for _ in range(concurrency)))
         for joined, durations in results:
-            if joined != data or llm.mock_calls or tools.mock_calls:
+            if joined != data or llm.mock_calls or tools.mock_calls or news_tools.mock_calls:
                 raise RuntimeError("Expected the original fixture and no external calls")
             if batch >= 10:
                 timings.append(durations)

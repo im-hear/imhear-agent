@@ -39,9 +39,10 @@ class ExampleTrading(TradingAgent):
         )
 
 
-data = json.loads(Path("docs/examples/agent-results.json").read_text())
+data = json.loads(Path("docs/examples/agent-results.json").read_text(encoding="utf-8"))
 request = TradingRequest.model_validate(data["tradingRequest"])
-agent = ExampleTrading(llm=AsyncMock(), tools=AsyncMock())
+tools = AsyncMock(role=ExampleTrading.role, run_id=request.context.run_id)
+agent = ExampleTrading(llm=AsyncMock(), tools=tools)
 response = asyncio.run(agent.run(request))
 assert response == TradingResponse.model_validate(data["tradingResponse"])
 print(response.status, response.message)
@@ -51,7 +52,7 @@ print(response.status, response.message)
 
 - 생성자에 `llm`과 `tools`를 키워드로 전달한다. 실제 클라이언트의 생성과 종료는 호출자가 맡는다.
 - `await self.llm.generate(request)`는 LLMResponse를 반환한다. 구조화 출력은 [LLM Client](llm-client.md)의 `generate_structured(request, schema=...)`를 사용한다. 실행 식별자와 권한 정보는 서버 입력에서 얻는다.
-- `await self.tools.execute(name=..., arguments=...)`는 매핑을 반환한다. 호출자가 역할과 실행 범위에 맞는 실행기를 주입해야 한다. Protocol 자체가 권한을 검사하지 않는다. 계좌·질문 원문을 통째로 모델 또는 로그에 보내지 않는다.
+- `await self.tools.execute(name=..., arguments=...)`는 매핑을 반환한다. 호출자가 역할과 실행 범위에 맞는 실행기를 주입해야 한다. Agent는 실행기의 `role`과 `run_id`가 다르면 실행 전에 차단한다. [Tool Harness](tool-harness.md)가 개별 호출 권한을 검사한다. 계좌·질문 원문을 통째로 모델 또는 로그에 보내지 않는다.
 - 각 구현은 요청별 데이터를 지역 변수에 둔다. 같은 인스턴스를 여러 요청에서 공유할 때 다른 실행의 상태나 권한이 남지 않게 한다.
 
 ## 병렬 결과 병합
