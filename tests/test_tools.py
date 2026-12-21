@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+from decimal import Decimal
+from enum import StrEnum
 from unittest.mock import AsyncMock
 
 import pytest
@@ -96,6 +98,60 @@ def scoped(tool, role=AgentRole.NEWS):
 def invoke(tool, arguments, role=AgentRole.NEWS):
     executor = scoped(tool, role)
     return asyncio.run(executor.run(ToolRequest(name=tool.name, arguments=arguments)))
+
+
+class Side(StrEnum):
+    BUY = "BUY"
+    SELL = "SELL"
+
+
+class OrderCheck(ToolPayload):
+    limit_price: Decimal
+    side: Side
+
+
+@pytest.fixture
+def order_check():
+    return Tool(
+        name=ToolName.CHECK_ORDER,
+        description="모의 입력 검증",
+        input_type=OrderCheck,
+        output_type=ToolPayload,
+        handler=AsyncMock(return_value={}),
+        timeout_seconds=1,
+    )
+
+
+@pytest.mark.parametrize("price", ["123.45", "123.450000000000000001", 123.45])
+def test_json_decimal_and_enum_reach_handler(order_check, price):
+    executor = scoped(order_check, AgentRole.TRADING)
+    (spec,) = executor.registry.definitions(executor.role)
+    assert set(spec.parameters["properties"]) == {"limitPrice", "side"}
+    request = {"name": spec.name, "arguments": {"limitPrice": price, "side": "BUY"}}
+    outcome = asyncio.run(executor.run(request))
+    assert outcome.status == "SUCCESS"
+    order_check.handler.assert_awaited_once()
+    (payload,) = order_check.handler.await_args.args
+    assert isinstance(payload.limit_price, Decimal)
+    assert payload.limit_price == Decimal(str(price))
+    assert payload.side is Side.BUY
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"limitPrice": True, "side": "BUY"},
+        {"limitPrice": "invalid", "side": "BUY"},
+        {"limitPrice": "\ud800", "side": "BUY"},
+        {"limitPrice": "123.45", "side": "OTHER"},
+        {"limitPrice": "123.45", "side": 1},
+        {"limit_price": "123.45", "side": "BUY"},
+    ],
+)
+def test_invalid_order_check_never_reaches_handler(order_check, arguments):
+    outcome = invoke(order_check, arguments, AgentRole.TRADING)
+    assert outcome.error.code == "INVALID_TOOL_INPUT"
+    order_check.handler.assert_not_awaited()
 
 
 def test_success_and_safe_logs(caplog):

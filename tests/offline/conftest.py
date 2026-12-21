@@ -2,6 +2,7 @@
 
 import json
 import socket
+import threading
 
 import pytest
 
@@ -19,8 +20,32 @@ def no_network(monkeypatch):
     def reject(*args, **kwargs):
         raise AssertionError("Network access in offline scenario")
 
+    # Windows builds asyncio's wakeup socketpair via a synchronous loopback connect.
+    # Never unpatch connect globally, even briefly, while other threads can run.
+    original_pair = socket.socketpair
+    original_connect = socket.socket.connect
+    state = threading.local()
+
+    def socketpair(*args, **kwargs):
+        state.building_pair = True
+        try:
+            return original_pair(*args, **kwargs)
+        finally:
+            state.building_pair = False
+
+    def connect(sock, address):
+        if (
+            getattr(state, "building_pair", False)
+            and sock.family in (socket.AF_INET, socket.AF_INET6)
+            and address[0] in ("127.0.0.1", "::1")
+        ):
+            return original_connect(sock, address)
+        reject()
+
+    monkeypatch.setattr(socket, "socketpair", socketpair)
+    monkeypatch.setattr(socket.socket, "connect", connect)
     monkeypatch.setattr(socket, "getaddrinfo", reject)
-    for method in ("connect", "connect_ex", "sendto"):
+    for method in ("connect_ex", "sendto"):
         monkeypatch.setattr(socket.socket, method, reject)
 
 

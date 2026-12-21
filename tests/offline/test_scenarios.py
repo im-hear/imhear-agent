@@ -1,3 +1,4 @@
+import asyncio
 import socket
 
 import pytest
@@ -12,6 +13,31 @@ from .scenarios import analysis, trading
 def test_network_blocked():
     with pytest.raises(AssertionError, match="Network access"):
         socket.create_connection(("example.invalid", 443))
+
+
+def test_asyncio_self_pipe():
+    async def wake_loop():
+        loop = asyncio.get_running_loop()
+        ready = loop.create_future()
+        loop.call_soon_threadsafe(ready.set_result, True)
+        return await asyncio.wait_for(ready, timeout=2)
+
+    assert asyncio.run(wake_loop())
+    with socket.socket() as sock, pytest.raises(AssertionError, match="Network access"):
+        sock.connect(("127.0.0.1", 8080))
+
+
+@pytest.mark.parametrize("address", [("127.0.0.1", 8080), ("127.0.0.1", 3306), ("192.0.2.1", 443)])
+@pytest.mark.parametrize("method", ["connect", "connect_ex"])
+def test_direct_tcp_blocked(address, method):
+    with socket.socket() as sock, pytest.raises(AssertionError, match="Network access"):
+        getattr(sock, method)(address)
+
+
+def test_udp_blocked():
+    with socket.socket(type=socket.SOCK_DGRAM) as sock:
+        with pytest.raises(AssertionError, match="Network access"):
+            sock.sendto(b"test", ("127.0.0.1", 53))
 
 
 def test_normal_handoff(agent_context, decision_request):
