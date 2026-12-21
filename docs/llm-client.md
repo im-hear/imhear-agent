@@ -1,6 +1,6 @@
 # LLM Client와 Mock 사용법
 
-[#17](https://github.com/im-hear/imhear-agent/issues/17)에서 [공통 클라이언트](../src/imhear_agent/clients/llm.py)와 [테스트용 Mock](../src/imhear_agent/clients/mock.py)을 정의했다. #16의 내부 호출 `generate(prompt=...)`를 `generate(LLMRequest(...))`로 교체했다. 기존 Agent의 생성자와 `run` 사용법은 동일하다. 실제 GMS API 호출과 모델 설정은 후속 작업이다.
+[#17](https://github.com/im-hear/imhear-agent/issues/17)에서 [공통 클라이언트](../src/imhear_agent/clients/llm.py)와 [테스트용 Mock](../src/imhear_agent/clients/mock.py)을 정의했다. #16의 내부 호출 `generate(prompt=...)`를 `generate(LLMRequest(...))`로 교체했다. 기존 Agent의 생성자와 `run` 사용법은 동일하다. 실제 호출 환경과 모델 설정은 [Provider 사용법](llm-provider.md)을 참고한다.
 
 ## 실행 예제
 

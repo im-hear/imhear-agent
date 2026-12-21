@@ -1,7 +1,11 @@
 """Provider-independent model messages, validation and error handling."""
 
+import asyncio
+import logging
 from abc import ABC, abstractmethod
 from enum import StrEnum
+from functools import wraps
+from time import perf_counter
 from typing import Annotated, Literal, Self, final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
@@ -121,6 +125,43 @@ class LLMError(Exception):
         super().__init__(self.code.value)
 
 
+logger = logging.getLogger(__name__)
+
+
+def _trace_call(method):
+    """Observe the final validated outcome, including schema and allowlist failures."""
+
+    @wraps(method)
+    async def traced(self, *args, **kwargs):
+        if not logger.isEnabledFor(logging.INFO):
+            return await method(self, *args, **kwargs)
+        started = perf_counter()
+        status = "ERROR"
+        usage = None
+        try:
+            reply = await method(self, *args, **kwargs)
+            usage = reply.usage
+            status = "SUCCESS"
+            return reply
+        except LLMError as exc:
+            status = exc.code.value
+            raise
+        except asyncio.CancelledError:
+            status = "STOPPED"
+            raise
+        finally:
+            logger.info(
+                "llm_call client=%s status=%s durationMs=%.2f inputTokens=%s outputTokens=%s",
+                type(self).__name__,
+                status,
+                (perf_counter() - started) * 1000,
+                usage.input_tokens if usage else None,
+                usage.output_tokens if usage else None,
+            )
+
+    return traced
+
+
 class LLMClient(ABC):
     @abstractmethod
     async def _generate(
@@ -130,10 +171,12 @@ class LLMClient(ABC):
         ...
 
     @final
+    @_trace_call
     async def generate(self, request: LLMRequest) -> LLMResponse:
         return await self._validated(request, output_schema=None)
 
     @final
+    @_trace_call
     async def generate_structured[T: BaseModel](
         self, request: LLMRequest, *, schema: type[T]
     ) -> StructuredResponse[T]:
