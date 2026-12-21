@@ -20,6 +20,9 @@ from imhear_agent.schemas import (
     TradingRequest,
     TradingResponse,
 )
+from imhear_agent.tools.contracts import Tool, ToolPayload
+from imhear_agent.tools.executor import ScopedToolExecutor
+from imhear_agent.tools.registry import ToolRegistry
 from imhear_agent.workflows.agent import (
     AgentExecutionError,
     DecisionAgent,
@@ -95,7 +98,7 @@ def market(request_data):
     llm.generate.return_value = LLMResponse(
         model="fixture", message=Message(role="assistant", content="테스트 결과")
     )
-    tools = AsyncMock()
+    tools = AsyncMock(role=ExampleMarket.role, run_id=request_data.context.run_id)
     tools.execute.return_value = request_data.market.model_dump()
     return ExampleMarket(llm=llm, tools=tools)
 
@@ -103,7 +106,7 @@ def market(request_data):
 def test_parallel_join_and_decision(request_data, market, results):
     ctx = request_data.context
     original = request_data.model_dump_json()
-    news = ExampleNews(llm=AsyncMock(), tools=AsyncMock())
+    news = ExampleNews(llm=AsyncMock(), tools=AsyncMock(role=ExampleNews.role, run_id=ctx.run_id))
     news.tools.execute.return_value = request_data.news.model_dump()
     llm = MockLLMClient(
         {
@@ -111,7 +114,9 @@ def test_parallel_join_and_decision(request_data, market, results):
             "message": {"role": "assistant", "content": json.dumps(results["decision"]["result"])},
         }
     )
-    decision = ExampleDecision(llm=llm, tools=AsyncMock())
+    decision = ExampleDecision(
+        llm=llm, tools=AsyncMock(role=ExampleDecision.role, run_id=ctx.run_id)
+    )
 
     async def run():
         m, n = await asyncio.gather(market.run(ctx), news.run(ctx))
@@ -133,8 +138,10 @@ def test_parallel_join_and_decision(request_data, market, results):
 
 
 def test_needs_input_without_side_effects(results):
-    agent = ExampleTrading(llm=AsyncMock(), tools=AsyncMock())
-    received = asyncio.run(agent.run(TradingRequest.model_validate(results["tradingRequest"])))
+    request = TradingRequest.model_validate(results["tradingRequest"])
+    tools = AsyncMock(role=ExampleTrading.role, run_id=request.context.run_id)
+    agent = ExampleTrading(llm=AsyncMock(), tools=tools)
+    received = asyncio.run(agent.run(request))
     assert received == TradingResponse.model_validate(results["tradingResponse"])
     assert not agent.tools.mock_calls and not agent.llm.mock_calls
 
@@ -212,3 +219,39 @@ def test_wrong_role_without_result_is_not_coerced(market, request_data):
     market._run = AsyncMock(return_value=stopped)
     response = asyncio.run(market.run(request_data.context))
     assert response.error.code == "INVALID_AGENT_OUTPUT"
+
+
+@pytest.mark.parametrize(
+    ("role", "different_run", "status", "code"),
+    [
+        (TradingAgent.role, False, "BLOCKED", "TOOL_SCOPE_MISMATCH"),
+        (NewsAgent.role, True, "BLOCKED", "TOOL_SCOPE_MISMATCH"),
+        (NewsAgent.role, False, "BLOCKED", "TOOL_FORBIDDEN"),
+        (TradingAgent.role, True, "BLOCKED", "TOOL_SCOPE_MISMATCH"),
+    ],
+)
+def test_tool_scope_and_forbidden_call(request_data, role, different_run, status, code):
+    ctx = request_data.context
+    handler = AsyncMock()
+    registry = ToolRegistry()
+    registry.register(
+        Tool(
+            name="create_draft",
+            description="테스트",
+            input_type=ToolPayload,
+            output_type=ToolPayload,
+            handler=handler,
+            timeout_seconds=1,
+        )
+    )
+
+    class ForbiddenNews(NewsAgent):
+        async def _run(self, request):
+            await self.tools.execute(name="create_draft", arguments={})
+            raise AssertionError("Should not reach handler")
+
+    tools = ScopedToolExecutor(registry, role, "other" if different_run else ctx.run_id)
+    response = asyncio.run(ForbiddenNews(llm=AsyncMock(), tools=tools).run(ctx))
+    assert response.status == status
+    assert response.error.code == code and not response.error.retryable
+    handler.assert_not_awaited()

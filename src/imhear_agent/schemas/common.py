@@ -1,6 +1,7 @@
 """Shared internal agent contracts. No HTTP or workflow dependencies."""
 
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
@@ -31,6 +32,13 @@ class Contract(BaseModel):
         str_strip_whitespace=True,
         hide_input_in_errors=True,
     )
+
+
+class AgentRole(StrEnum):
+    MARKET = "market"
+    NEWS = "news"
+    DECISION = "decision"
+    TRADING = "trading"
 
 
 class AgentRequest(Contract):

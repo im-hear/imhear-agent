@@ -7,6 +7,10 @@ ImHear AI 서비스의 초기 개발 환경입니다. FastAPI 시작점과 [Agen
 
 [LLM Client와 Mock 사용법](docs/llm-client.md)에서 모델과 API 키 없이 응답을 재현할 수 있습니다.
 
+[Tool Harness 사용법](docs/tool-harness.md)에서 역할별 권한, 등록과 실행, 오류 처리 예제를 확인할 수 있습니다.
+
+[Agent 독립 실행 가이드](docs/offline-agents.md)에서 외부 서비스 없이 Decision과 Trading 예제를 실행할 수 있습니다.
+
 ## 준비
 
 - Python 3.13 (uv가 설치되지 않은 경우 `python -m pip install --user uv==0.13.10`)
