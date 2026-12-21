@@ -79,8 +79,12 @@ class ScopedToolExecutor:
 
     async def _invoke(self, tool: Tool, call: ToolRequest) -> ToolResult:
         try:
-            payload = tool.input_type.model_validate(call.arguments, by_alias=True, by_name=False)
-        except ValidationError:
+            # The provider already decoded the JSON. Restore JSON validation semantics
+            # so strict fields such as Decimal and StrEnum accept their wire values.
+            payload = tool.input_type.model_validate_json(
+                to_json(call.arguments), by_alias=True, by_name=False
+            )
+        except (PydanticSerializationError, ValidationError):
             return self._failure("INVALID_TOOL_INPUT")
 
         try:
