@@ -87,6 +87,6 @@ def test_my_trading(trading_request, mock_llm, tool_executor):
 ## 검증 범위
 
 - 테스트 데이터는 합성 값이며 실제 계좌 번호, 개인 식별 정보, 인증키를 사용하지 않는다. 문서 URL은 근거 필드로만 사용한다.
-- 테스트 중 Python 소켓의 DNS 조회, 직접 연결과 UDP 전송을 차단한다. Windows의 asyncio 내부 통신을 위해 `socketpair()` 생성 중 해당 스레드의 루프백 연결만 예외로 둔다. 로컬 Spring·DB 직접 연결은 계속 차단한다. 별도 프로세스나 네이티브 SDK의 통신까지 격리하는 장치는 아니다.
+- 테스트 중 Python 소켓의 DNS 조회, 연결과 UDP 전송을 차단한다. 별도 프로세스나 네이티브 SDK의 통신까지 격리하는 장치는 아니다.
 - 누락된 문서 근거, 실행 ID 및 계좌 종목 불일치, 동시 실행 시 호출 기록 분리를 검증한다.
 - Darwin arm64, Python 3.13.18, Pydantic 2.14.4에서 `pytest -q tests/offline`을 3회 반복해 매회 21건이 0.02초에 통과했다. 이는 테스트 실행 시간이다. 운영 코드와 실행 경로에는 변경이 없다.

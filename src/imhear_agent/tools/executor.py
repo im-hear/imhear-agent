@@ -7,11 +7,20 @@ from dataclasses import dataclass
 from time import perf_counter
 
 from pydantic import ValidationError
-from pydantic_core import PydanticSerializationError, to_json
+from pydantic_core import PydanticSerializationError
 
 from imhear_agent.schemas.common import AgentError, AgentRole
 
-from .contracts import Tool, ToolExecutionError, ToolName, ToolRequest, ToolResult
+from .contracts import (
+    Tool,
+    ToolExecutionError,
+    ToolInputError,
+    ToolName,
+    ToolNoData,
+    ToolOutputError,
+    ToolRequest,
+    ToolResult,
+)
 from .registry import ToolRegistry
 
 logger = logging.getLogger(__name__)
@@ -79,12 +88,8 @@ class ScopedToolExecutor:
 
     async def _invoke(self, tool: Tool, call: ToolRequest) -> ToolResult:
         try:
-            # The provider already decoded the JSON. Restore JSON validation semantics
-            # so strict fields such as Decimal and StrEnum accept their wire values.
-            payload = tool.input_type.model_validate_json(
-                to_json(call.arguments), by_alias=True, by_name=False
-            )
-        except (PydanticSerializationError, ValidationError):
+            payload = tool.input_type.model_validate(call.arguments, by_alias=True, by_name=False)
+        except ValidationError:
             return self._failure("INVALID_TOOL_INPUT")
 
         try:
@@ -96,6 +101,14 @@ class ScopedToolExecutor:
             )
         except TimeoutError:
             code = "TOOL_TIMEOUT"
+        except ToolNoData:
+            if tool.name != ToolName.CREATE_DRAFT:
+                return ToolResult(run_id=self.run_id, status="NO_DATA")
+            code = "DRAFT_OUTCOME_UNKNOWN"
+        except ToolInputError:
+            code = "INVALID_TOOL_INPUT"
+        except ToolOutputError:
+            code = "INVALID_TOOL_OUTPUT"
         except ToolExecutionError:
             code = "TOOL_FAILED"
         except (ValidationError, PydanticSerializationError):

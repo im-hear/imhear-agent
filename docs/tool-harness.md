@@ -77,8 +77,7 @@ outcome = asyncio.run(executor.run(request))
 assert outcome.status == "SUCCESS" and outcome.result == {"title": "모의 공시 1"}
 ```
 
-- 입력은 LLM에 공개한 JSON Schema의 별칭만 사용한다. 실행기는 파싱된 인자를 JSON으로 다시 직렬화해 `model_validate_json`으로 검증한다. Strict 모드에서도 `Decimal`과 `StrEnum`의 유효한 JSON 표현을 허용하며 정수 필드의 숫자 문자열과 추가 필드는 거절한다.
-- 원본 정밀도가 필요한 금융 금액은 문자열로 제한하고 계산 단계에서 `Decimal`로 변환한다. JSON 숫자를 이미 부동소수점으로 읽은 경우에는 재직렬화로 정밀도를 복구할 수 없다.
+- 입력은 LLM에 노출한 JSON Schema의 별칭을 사용한다. `ToolPayload`는 추가 필드와 암묵적 숫자 변환을 거절한다. 중첩 객체도 같은 기준으로 정의한다.
 - [LLM Client](llm-client.md)의 `LLMRequest(tools=specs, ...)`에 명세를 넣는다. Agent 내부에서는 `await self.tools.execute(name=call.name, arguments=call.arguments)`로 호출한다.
 - `execute`는 성공 시 검증된 매핑을 반환한다. 실패 시 `ToolCallError`를 통해 [Agent](agent-execution.md)가 공통 상태와 오류 코드를 전달한다. 직접 상태를 분기할 때는 `run`의 `ToolResult`를 쓴다.
 - `run_id`는 서버가 생성한 비민감 추적 ID다. 로그에는 이 값, 등록된 이름, 소요 시간, 상태와 코드만 남긴다. 미등록 이름은 숨긴다.
@@ -89,6 +88,7 @@ assert outcome.status == "SUCCESS" and outcome.result == {"title": "모의 공�
 | --- | --- |
 | 역할 또는 실행 ID 불일치 | Agent가 `BLOCKED / TOOL_SCOPE_MISMATCH` 반환 |
 | 역할에 없는 등록 Tool | `BLOCKED / TOOL_FORBIDDEN` |
+| [현재가 조회](spring-quote.md) 시 시세 미수신 | `NO_DATA` (결과와 오류 없음) |
 | 미등록 이름 | `FAILED / TOOL_NOT_FOUND` |
 | 요청 또는 응답 위반 | `FAILED / INVALID_TOOL_INPUT` 또는 `INVALID_TOOL_OUTPUT` |
 | 조회 타임아웃 또는 어댑터 오류 | `FAILED / TOOL_TIMEOUT` 또는 `TOOL_FAILED` |
