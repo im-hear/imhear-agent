@@ -13,6 +13,7 @@ from imhear_agent.tools.contracts import ToolAccessDenied, ToolExecutionError
 from imhear_agent.tools.executor import ScopedToolExecutor
 from imhear_agent.tools.trading import AccountBinding, TradingPort, TradingScope, trading_executor
 from imhear_agent.workflows.agent import TradingAgent
+from imhear_agent.workflows.paper_trading import prepare_paper_order
 
 from .scenarios import trading
 
@@ -59,6 +60,21 @@ def port(scope):
 
 def invoke(tools, name, **args):
     return asyncio.run(tools.run({"name": name, "arguments": args}))
+
+
+def test_workflow_checks_capacity_before_draft(scope, port):
+    port.check_order.return_value["availableQuantity"] = "1"
+    result = asyncio.run(prepare_paper_order(scope, port))
+    assert result.error.code == "INSUFFICIENT_CAPACITY"
+    port.create_draft.assert_not_awaited()
+
+    port.check_order.return_value["availableQuantity"] = "2"
+    result = asyncio.run(prepare_paper_order(scope, port))
+    assert result.status == "SUCCESS"
+    assert result.result.draft_id == "draft-1"
+    result = asyncio.run(prepare_paper_order(scope, port))
+    assert result.status == "BLOCKED"
+    port.create_draft.assert_awaited_once()
 
 
 def test_projection_and_private_binding(scope, port, caplog):
