@@ -14,7 +14,15 @@ def test_openapi_is_available_without_external_services():
     assert "/internal/v1/questions" in response.json()["paths"]
 
 
-@pytest.mark.parametrize("query", ["삼성전자 매수 초안", "삼성전자 지정가 70,000원 2주 매수"])
+@pytest.mark.parametrize(
+    "query",
+    [
+        "삼성전자 매수 초안",
+        "삼성전자 지정가 70,000원 2주 매수",
+        "삼성전자 모의 매수",
+        "삼성전자 2주 매수",
+    ],
+)
 def test_question_intake_requires_internal_token(monkeypatch, query):
     monkeypatch.setenv("AGENT_INTERNAL_TOKEN", "test-only-token")
     with TestClient(app) as client:

@@ -7,6 +7,7 @@ from typing import Literal
 from imhear_agent.clients.llm import LLMClient, LLMError, LLMErrorCode, LLMRequest, Message
 from imhear_agent.schemas.analysis import MarketFact
 from imhear_agent.schemas.common import Contract
+from imhear_agent.workflows.persona import ROLE
 
 Direction = Literal["UP", "DOWN", "FLAT", "UNKNOWN"]
 
@@ -16,11 +17,14 @@ class Reading(Contract):
     risk: Literal["REVERSAL", "COVERAGE", "VOLUME"]
 
 
-SYSTEM = """모의투자 시장 분석가로서 관측값과 검증된 방향을 종합해 가장 중요한 해석과 위험을 고른다.
+SYSTEM = (
+    ROLE
+    + """\n\n관측값과 검증된 방향을 종합해 가장 중요한 해석과 위험을 고른다.
 focus는 제공된 focusOptions 중 하나만 선택한다. DAILY는 전일 대비, PERIOD는 기간 흐름,
 VOLUME은 일평균 거래량 변화, DIVERGENCE는 두 가격 방향이 엇갈리는 상황이다.
 risk는 riskOptions 중 하나만 선택한다. REVERSAL은 반전 가능성, COVERAGE는 표본 한계,
 VOLUME은 거래량 해석의 한계다. 숫자나 매매 지시를 출력하지 말고 지정된 JSON으로만 답한다."""
+)
 
 _RISKS = {
     "REVERSAL": "관측된 가격 방향은 이후 거래에서 반전될 수 있습니다.",

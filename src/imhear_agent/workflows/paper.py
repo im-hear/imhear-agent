@@ -26,9 +26,10 @@ async def answer_question(
     market_step: MarketStep,
     decision_factory: DecisionFactory,
     news_step: NewsStep | None = None,
+    route: Route | None = None,
 ) -> QuestionResult:
-    route = classify(question)
-    if route.symbol is None or route.intent is None:
+    route = route or classify(question)
+    if route.symbol is None or route.intent in {None, "NAVIGATE", "GUIDE"}:
         return QuestionResult(route=route)
     if route.intent in {"ORDER_DRAFT", "ANALYZED_DRAFT"}:
         return QuestionResult(

@@ -21,6 +21,7 @@ from imhear_agent.workflows.market.evidence import Horizon
 from imhear_agent.workflows.market.reply import MarketReply, summarize
 from imhear_agent.workflows.paper import QuestionResult, answer_question
 from imhear_agent.workflows.paper_decision import PaperDecisionAgent
+from imhear_agent.workflows.semantic_intent import route_question
 
 app = FastAPI(title="imhear-agent", version="0.1.0")
 
@@ -35,16 +36,16 @@ def verify_token(agent_token: Annotated[str | None, Header()] = None) -> None:
 
 @app.post("/internal/v1/questions", dependencies=[Depends(verify_token)])
 async def submit_question(question: Question) -> QuestionResult:
-    route = classify(question)
-    if route.intent is None:
+    route = await route_question(question)
+    if route.intent in {None, "NAVIGATE", "GUIDE"}:
         return QuestionResult(route=route)
     if route.intent in {"ORDER_DRAFT", "ANALYZED_DRAFT", "NEWS"}:
         return QuestionResult(
             route=route.model_copy(
                 update={
-                    "message": "주문 화면에서 주문 조건을 확인해 주세요."
+                    "message": (route.message or "주문 화면에서 주문 조건을 확인해 주세요.")
                     if route.intent != "NEWS"
-                    else "뉴스·공시 분석 연결을 기다리고 있어요.",
+                    else "뉴스·공시 화면에서 수집된 자료를 확인할 수 있어요.",
                 }
             )
         )
@@ -79,7 +80,7 @@ async def submit_question(question: Question) -> QuestionResult:
             )
 
         return await answer_question(
-            question, market_step=market_step, decision_factory=decision_factory
+            question, market_step=market_step, decision_factory=decision_factory, route=route
         )
 
 
