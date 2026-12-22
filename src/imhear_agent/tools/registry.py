@@ -1,6 +1,7 @@
 """The same allowlist controls model exposure and runtime authorization."""
 
 from imhear_agent.clients.llm import ToolDefinition
+from imhear_agent.schemas import TradingRequest
 from imhear_agent.schemas.common import AgentRole
 
 from .contracts import Tool, ToolName
@@ -14,8 +15,13 @@ _ALLOWED = {
 
 
 class ToolRegistry:
-    def __init__(self) -> None:
+    def __init__(self, *, trading_request: TradingRequest | None = None) -> None:
+        self._trading_request = trading_request
         self._tools: dict[ToolName, Tool] = {}
+
+    @property
+    def trading_request(self) -> TradingRequest | None:
+        return self._trading_request
 
     def register(self, tool: Tool) -> None:
         tool = Tool.model_validate(tool)
