@@ -27,7 +27,7 @@ class QuoteSnapshot(Contract):
 
 class AgentContext(RunScope):
     request: AgentRequest
-    intent: Literal["MARKET", "NEWS", "ANALYSIS", "ORDER_DRAFT"]
+    intent: Literal["MARKET", "NEWS", "ANALYSIS", "DECISION", "ORDER_DRAFT", "ANALYZED_DRAFT"]
     cutoff_at: Timestamp
     quote: QuoteSnapshot | None = None
 

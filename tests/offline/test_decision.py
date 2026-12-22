@@ -24,14 +24,14 @@ class SampleDecision(DecisionAgent):
         )
 
 
-def test_decision(decision_request, decision_tools, decision_llm):
+def test_decision(judgment_request, decision_tools, decision_llm):
     agent = SampleDecision(llm=decision_llm, tools=decision_tools)
-    response = asyncio.run(agent.run(decision_request))
+    response = asyncio.run(agent.run(judgment_request))
     assert response.status == "SUCCESS"
     assert response.result.decision == "HOLD"
     assert response.result.evidence_refs == ("quote-1", "doc-1@1")
     (call,) = decision_llm.calls
-    assert json.loads(call.request.messages[0].content) == decision_request.model_dump(
+    assert json.loads(call.request.messages[0].content) == judgment_request.model_dump(
         mode="json", include={"market", "news"}
     )
     assert not call.request.tools

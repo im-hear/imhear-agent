@@ -104,7 +104,13 @@ def market(request_data):
 
 
 def test_parallel_join_and_decision(request_data, market, results):
-    ctx = request_data.context
+    ctx = request_data.context.model_copy(
+        update={
+            "intent": "DECISION",
+            "quote": request_data.context.quote.model_copy(update={"status": "fresh"}),
+        }
+    )
+    results["decision"]["cutoffAt"] = ctx.cutoff_at
     original = request_data.model_dump_json()
     news = ExampleNews(llm=AsyncMock(), tools=AsyncMock(role=ExampleNews.role, run_id=ctx.run_id))
     news.tools.execute.return_value = request_data.news.model_dump()

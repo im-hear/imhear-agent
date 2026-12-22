@@ -5,7 +5,7 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, StringConstraints, model_validator
 
 from .analysis import MarketResponse, NewsResponse
-from .common import AgentResponse, Contract, Text
+from .common import AgentResponse, Contract, Text, Timestamp
 from .context import AccountSnapshot, AgentContext
 
 
@@ -16,7 +16,9 @@ class Decision(Contract):
     evidence_refs: tuple[Text, ...] = Field(min_length=1)
 
 
-DecisionResponse = AgentResponse[Decision]
+class DecisionResponse(AgentResponse[Decision]):
+    # Legacy responses are readable, but only a server-stamped result can cross to Trading.
+    cutoff_at: Timestamp | None = None
 
 
 class TradingContext(Contract):
@@ -57,6 +59,7 @@ Won = Annotated[str, StringConstraints(strip_whitespace=False, pattern=r"^[1-9][
 class TradingRequest(TradingContext):
     # Direct draft requests may skip the analysis step.
     decision: DecisionResponse | None = None
+    analyses: DecisionRequest | None = Field(default=None, repr=False)
     side: Side | None = None
     quantity: Quantity | None = None
     order_type: OrderType | None = None
@@ -66,6 +69,12 @@ class TradingRequest(TradingContext):
     def check_request(self) -> Self:
         if self.decision:
             self.context.check_scope(self.decision)
+            if self.decision.cutoff_at and self.decision.cutoff_at != self.context.cutoff_at:
+                raise ValueError("Decision cutoff differs from request")
+        if self.analyses and (
+            self.analyses.context != self.context or self.analyses.account != self.account
+        ):
+            raise ValueError("Analysis context differs from request")
         if self.order_type == "MARKET" and self.limit_price is not None:
             raise ValueError("Market orders cannot specify a limit price")
         return self
