@@ -23,3 +23,15 @@ def test_question_intake_requires_internal_token(monkeypatch):
     assert result.status_code == 200
     assert result.json()["route"]["intent"] == "ORDER_DRAFT"
     assert result.json()["route"]["symbol"] == "005930"
+
+
+def test_question_api_exposes_no_order_execution_route(monkeypatch):
+    monkeypatch.setenv("AGENT_INTERNAL_TOKEN", "test-only-token")
+    with TestClient(app) as client:
+        assert set(client.get("/openapi.json").json()["paths"]) == {"/internal/v1/questions"}
+        result = client.post(
+            "/internal/v1/questions",
+            json={"query": "삼성전자 매수 초안", "accountId": "test-account"},
+            headers={"Agent-Token": "test-only-token"},
+        )
+    assert result.status_code == 422
