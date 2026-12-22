@@ -71,3 +71,17 @@ RUN_MARKET_LLM=1 uv run --frozen --env-file .env pytest -qs tests/live_market.py
 기존 질문 분류기의 MARKET에서 단순 현재가는 QUOTE, 추세는 TREND로 구분한다.
 한 달·3개월·1년은 recent·quarter·year에 대응하고 기간 없는 추세는 recent로 처리한다.
 기존 6개 종목과 별칭을 지원하며 종목 충돌, 복수 기간, 지원하지 않는 기간에는 다시 묻는다.
+
+## 내부 시장 분석 API (#51)
+
+Spring에서만 POST /internal/v1/market/analysis 요청을 보내며 Agent-Token 헤더를 AGENT_INTERNAL_TOKEN과 대조한다.
+두 서비스에 동일한 서버 전용 값을 주입한다. AGENT에는 SPRING_MARKET_BASE_URL과 LLM_*도 설정한다.
+
+```json
+{"symbol":"005930","query":"삼성전자 최근 한 달 동안 주가 흐름은 어때?"}
+```
+
+- SUCCESS / PARTIAL에는 symbol, answer, horizon, sourceRef, asOf가 있다. sourceRef는 차트 데이터셋·종목·봉·관측 구간, asOf는 해당 봉들의 최신 수집 시각이다.
+- 기간 비교가 불가능하면 INSUFFICIENT_EVIDENCE, 질문 범위를 다시 확인해야 하면 CLARIFY로 응답한다. 두 경우 차트 근거는 null이다.
+- 인증 실패 401, 계약 위반 422, 의존성 실패 502, 설정 누락 503, 전체 실행 한도 25초 초과 504. 재시도하지 않는다.
+- 단순 현재가는 기존 Spring 조회를 유지한다. 사용자 원문을 모델에 보내지 않는다.

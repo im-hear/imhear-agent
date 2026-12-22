@@ -1,35 +1,39 @@
 """Internal paper agent HTTP boundary."""
 
+import asyncio
 import os
 import secrets
 from typing import Annotated
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import ValidationError
 
 from imhear_agent.clients.market import MarketSettings, SpringMarketClient
 from imhear_agent.clients.provider import ChatCompletionsClient
 from imhear_agent.clients.settings import LLMSettings
-from imhear_agent.schemas.common import AgentRole
+from imhear_agent.schemas.common import AgentRole, Symbol
 from imhear_agent.tools.executor import ScopedToolExecutor
 from imhear_agent.tools.registry import ToolRegistry
-from imhear_agent.workflows.intake import Question, classify
+from imhear_agent.workflows.intake import Question, build_context, classify
 from imhear_agent.workflows.market.analysis import analyze_market
+from imhear_agent.workflows.market.evidence import Horizon
+from imhear_agent.workflows.market.reply import MarketReply, summarize
 from imhear_agent.workflows.paper import QuestionResult, answer_question
 from imhear_agent.workflows.paper_decision import PaperDecisionAgent
 
 app = FastAPI(title="imhear-agent", version="0.1.0")
 
 
-@app.post("/internal/v1/questions")
-async def submit_question(
-    question: Question, agent_token: Annotated[str | None, Header()] = None
-) -> QuestionResult:
+def verify_token(agent_token: Annotated[str | None, Header()] = None) -> None:
     configured = os.environ.get("AGENT_INTERNAL_TOKEN")
     if not configured:
         raise HTTPException(status_code=503, detail="AGENT_NOT_CONFIGURED")
     if not agent_token or not secrets.compare_digest(agent_token.encode(), configured.encode()):
         raise HTTPException(status_code=401, detail="AGENT_UNAUTHORIZED")
+
+
+@app.post("/internal/v1/questions", dependencies=[Depends(verify_token)])
+async def submit_question(question: Question) -> QuestionResult:
     route = classify(question)
     if route.intent is None:
         return QuestionResult(route=route)
@@ -54,7 +58,9 @@ async def submit_question(
     ):
 
         async def market_step(context):
-            return await analyze_market(context, client=market, llm=llm)
+            return await analyze_market(
+                context, client=market, llm=llm, horizon=route.horizon or Horizon.RECENT
+            )
 
         def decision_factory(context):
             return PaperDecisionAgent(
@@ -65,3 +71,40 @@ async def submit_question(
         return await answer_question(
             question, market_step=market_step, decision_factory=decision_factory
         )
+
+
+class MarketQuestion(Question):
+    symbol: Symbol
+
+
+@app.post("/internal/v1/market/analysis", dependencies=[Depends(verify_token)])
+async def market_analysis(question: MarketQuestion) -> MarketReply:
+    route = classify(question)
+    if route.intent != "MARKET" or not route.horizon:
+        return MarketReply(
+            symbol=question.symbol,
+            status="CLARIFY",
+            answer=route.message or "한 종목의 최근 한 달, 3개월 또는 1년 흐름을 질문해 주세요.",
+        )
+    context = build_context(question, route)
+    try:
+        settings = MarketSettings.from_env()
+        model = LLMSettings.from_env()
+    except ValueError:
+        raise HTTPException(503, "AGENT_NOT_CONFIGURED") from None
+    try:
+        async with (
+            asyncio.timeout(25),
+            SpringMarketClient(settings) as client,
+            ChatCompletionsClient(model) as llm,
+        ):
+            pinned, result = await analyze_market(
+                context, client=client, llm=llm, horizon=route.horizon
+            )
+            if result.status not in {"SUCCESS", "PARTIAL", "INSUFFICIENT_EVIDENCE", "NO_DATA"}:
+                raise HTTPException(502, "MARKET_ANALYSIS_FAILED")
+            return summarize(pinned, result, route.horizon)
+    except TimeoutError:
+        raise HTTPException(504, "MARKET_ANALYSIS_TIMEOUT") from None
+    except ValueError:
+        raise HTTPException(502, "INVALID_MARKET_RESULT") from None
