@@ -1,7 +1,7 @@
 # imhear-agent
 
 ImHear AI 서비스의 초기 개발 환경입니다. FastAPI 시작점과 [Agent 공통 스키마 및 JSON 예시](docs/agent-schemas.md)를 포함합니다.
-제품 API, 샘플 금융 데이터, Agent, 수집기는 후속 이슈에서 구현합니다.
+[시장 분석 Agent](docs/market-analysis.md)는 Spring 시세와 차트를 분석해 MarketResponse를 반환합니다. 사용자 요청 라우팅과 제품 API 연결은 별도 작업입니다.
 
 [Agent 구현 및 독립 실행 예제](docs/agent-execution.md)에서 역할별 비동기 실행 규격과 결과 병합 방법을 확인할 수 있습니다.
 
