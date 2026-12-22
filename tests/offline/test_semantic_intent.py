@@ -43,6 +43,24 @@ def test_explicit_order_wins_over_account_word():
     assert route.destination is None
 
 
+def test_service_overview_without_model(monkeypatch):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    route = asyncio.run(route_question(Question(query="아임히어에서 뭐 할 수 있어?")))
+    assert route.intent is None
+    assert route.message and "모의계좌" in route.message
+
+
+def test_service_guide_returns_reviewed_content_without_order_route():
+    question = Question(query="모의주문에서 언제 실제로 보내나요?")
+    route = accept_candidate(
+        question,
+        Candidate(action="GUIDE", destination=None, guide_topic="ORDERS"),
+        classify(question),
+    )
+    assert route.intent is None
+    assert route.message and "패스키" in route.message and "미확정" in route.message
+
+
 def test_navigation_http_contract_without_model_or_market(monkeypatch):
     monkeypatch.setenv("AGENT_INTERNAL_TOKEN", "test-navigation-token")
     monkeypatch.delenv("LLM_API_KEY", raising=False)
@@ -101,6 +119,8 @@ def test_gms_only_for_unresolved_and_uses_no_tools(monkeypatch):
 
         async def generate_structured(self, request, *, schema):
             assert not request.tools
+            assert "주식시장 분석" in request.messages[0].content
+            assert "ImHear 사용 안내" in request.messages[0].content
             calls.append(request)
             if len(calls) == 2:
                 raise LLMError(LLMErrorCode.TIMEOUT)
