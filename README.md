@@ -85,3 +85,11 @@ CI는 정적 검사·기동 검사·패키징·이미지 빌드를 수행합니�
 
 2026-12-01 로컬 검증: Ruff 정적 검사·서식, pytest 1개, wheel/sdist 패키징, Docker 이미지 빌드와 OpenAPI HTTP 200 통과.
 GitHub Actions는 설정만 추가했으며 원격 실행 결과는 아직 없습니다.
+
+## 문서 검색 (#57)
+
+DATA rag_search와 동일한 BGE-M3 digest 및 1024차원 벡터를 사용한다.
+.env에 DOCUMENT_PG_HOST, DOCUMENT_PG_PORT, DOCUMENT_PG_DATABASE, DOCUMENT_PG_PASSWORD
+(document_reader 전용), DOCUMENT_PG_SSLMODE, RAG_OLLAMA_PORT를 설정한다.
+원격 DB는 verify-full 또는 사설 터널을 사용한다. 모델 서버는 loopback에 둔다.
+KST 게시일과 수집·준비·색인 시각을 제한하고 문서마다 가장 가까운 청크 하나만 반환한다.
