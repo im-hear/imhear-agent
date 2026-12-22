@@ -101,7 +101,7 @@ assert outcome.status == "SUCCESS" and outcome.result == {"title": "모의 공�
 
 자동 재시도는 없다. 응답 유실이나 취소가 외부 작업의 취소를 보장하지 않는다.
 Spring 연동 전에 영속 작업 ID, 멱등 키, 같은 작업의 결과 확인과 서버 인가를 구현해야 한다.
-현재 실행기는 별도 호출이나 재개에 걸친 중복 방지를 보장하지 않는다.
+일반 실행기는 호출 간 중복을 막지 않는다. 모의투자 전용 실행기의 보장 범위는 아래와 같다.
 
 ## 로컬 측정
 
@@ -133,3 +133,74 @@ Agent 실행 범위 검사 전후에는 기존 병렬 분석과 결과 병합 �
 
 근거 1건, 동시 요청 10개 조건에서는 p50이 약 10µs 늘었다. 나머지 조건에서 p95 증가는 일관되지 않았다.
 실제 Spring·RAG 지연 및 모델 비용은 연동 후 별도 측정한다.
+
+## 모의투자 Tool 연결 (#37)
+
+[trading.py](../src/imhear_agent/tools/trading.py)의 `TradingPort`는 Spring 어댑터가 구현할 인터페이스다.
+인증·계좌 선택·HTTP 전송은 포함하지 않는다. [#36 주문 조건](agent-schemas.md)을 그대로 사용한다.
+
+### 서버에서 준비할 값
+
+1. Spring에서 인증한 회원, 소유권을 확인한 계좌, 해당 계좌의 스냅샷 ID로 `AccountBinding`을 만든다. 브라우저나 모델이 전달한 ID만으로 생성하지 않는다. 토큰과 쿠키는 사용자별 어댑터 내부에서만 관리한다.
+2. 서버가 검증한 TradingRequest와 binding으로 요청마다 `TradingScope`를 만든다. 계좌 스냅샷이 없거나 ID가 다르면 생성할 수 없다. 요청과 어댑터를 다른 사용자와 공유하지 않는다. HTTP 요청마다 Spring이 다시 인가한다.
+3. `trading_executor(scope, port)`를 TradingAgent의 tools에 주입한다. 다른 실행 ID에 같은 레지스트리를 사용할 수 없다. Agent.run은 종목·버전·스냅샷·주문 조건을 포함해 바인딩한 요청 전체를 비교한다. 호출 직전에도 port.binding의 회원·계좌·스냅샷을 대조한다.
+4. LLM에는 허용된 Tool 정의만 전달한다. 전체 요청, 어댑터, scope, 계좌 정보 및 민감한 조회 결과를 직렬화하거나 로그·프롬프트에 복사하지 않는다. Tool 결과는 서버 내부에서 검증한 뒤 목적에 필요한 값만 사용한다.
+
+### 종혁 담당 어댑터 계약
+
+세 Tool은 TRADING 전용이며 입력은 모두 `{}`다. 추가 인자는 거절한다. 아래 조건이 충족된 Tool만 등록한다.
+
+| Tool | 등록 조건 / 어댑터 호출 | Spring 응답 및 내부 결과 |
+| --- | --- | --- |
+| get_order | 서버가 조회 대상 order_number를 지정. get_order(number) | 당일 주문 내역에서 해당 행을 선택하고 상위 accountId를 붙인다. 계좌·종목·주문번호 확인 후 방향, 수량, 체결·잔여 수량, 상태만 반환한다. |
+| check_order | 주문 조건 완성. check_order(terms) | order-capacity에 symbol, side, orderType, 지정가일 때만 limitPrice를 전달한다. 일치 여부 확인 후 availableAmount, availableQuantity, referencePrice, fetchedAt만 반환한다. |
+| create_draft | ORDER_DRAFT 의도, 완전한 조건, 서버의 명시적 draft_key. create_draft(body, key=...) | order-drafts 본문과 Idempotency-Key를 전달한다. 계좌와 v1 DRAFT 응답을 확인하고 #36 Draft만 반환한다. 승인·전송 Tool은 제공하지 않는다. |
+
+권한이 없는 조회는 `ToolAccessDenied`로 전달한다. 정상 조회 결과가 없으면 None을 반환한다. 수량 0은 유효한 조회 결과다.
+확실한 거부는 BLOCKED / TOOL_FORBIDDEN, 빈 조회는 NO_DATA, 응답 불일치는 INVALID_TOOL_OUTPUT으로 처리한다.
+외부 오류는 원문을 노출하지 않고 ToolExecutionError로 변환한다. 쓰기 결과가 불명확하면 ToolAccessDenied로 변환하지 않는다.
+
+### 중복과 복구
+
+- 서버가 사용자별로 확정한 초안 의도 한 건에 UUID를 한 번 발급하고 회원·계좌·조건에 연결해 보관한다. 조회 전용이면 키를 생략한다. 모델은 키를 발급하거나 교체할 수 없다. 조건 변경 시에는 사용자 의도를 다시 확인한다.
+- 같은 scope를 공유하는 실행기는 전송 직전 한 번만 키를 사용할 수 있다. 이후 동시·반복 호출은 BLOCKED다. 초안 호출 중 타임아웃, 응답 오류는 FAILED / DRAFT_OUTCOME_UNKNOWN으로 반환하며 재시도하지 않는다. 취소는 전파하고 키를 다시 열지 않는다.
+- 새 scope, 다른 프로세스, 서버 재시작에는 메모리의 차단 상태가 전달되지 않는다. 재개 시 새 키를 발급하거나 자동으로 전송하지 않는다. 서버가 기존 요청의 처리 결과를 대조하고, 영속 상태 관리와 Spring 멱등성은 실제 연동에서 검증한다.
+
+### 등록 및 호출 예제
+
+저장소 루트에서 합성 데이터로 실행한다. 실제 사용자나 외부 API는 사용하지 않는다.
+
+```python
+import asyncio
+import json
+from pathlib import Path
+from unittest.mock import AsyncMock
+from uuid import uuid4
+
+from imhear_agent.schemas import TradingRequest
+from imhear_agent.tools.trading import AccountBinding, TradingPort, TradingScope, trading_executor
+
+raw = json.loads(Path("docs/examples/agent-results.json").read_text())["tradingRequest"]
+request = TradingRequest.model_validate({**raw, "quantity": 2})
+binding = AccountBinding("mock-member", "mock-account", request.account.account_snapshot_id)
+port = AsyncMock(spec=TradingPort)
+port.binding = binding
+port.create_draft.return_value = {
+    "version": 1,
+    "status": "DRAFT",
+    "draftId": "mock-draft",
+    "accountId": "mock-account",
+    "symbol": "005930",
+    "side": "BUY",
+    "quantity": "2",
+    "orderType": "MARKET",
+}
+scope = TradingScope(binding, request, draft_key=uuid4())
+tools = trading_executor(scope, port)
+call = {"name": "create_draft", "arguments": {}}
+assert asyncio.run(tools.run(call)).status == "SUCCESS"
+assert asyncio.run(tools.run(call)).status == "BLOCKED"
+port.create_draft.assert_awaited_once()
+```
+
+[오프라인 테스트](../tests/offline/test_trading_scope.py)에서 나머지 조회 응답과 실패 예제를 확인할 수 있다.
