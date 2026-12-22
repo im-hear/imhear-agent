@@ -1,4 +1,4 @@
-"""Bind get_quote to a server-resolved analysis scope, never to an arbitrary URL."""
+"""Bind market tools to a server-resolved analysis scope, never to an arbitrary URL."""
 
 from imhear_agent.clients.market import (
     InvalidMarketQuery,
@@ -9,6 +9,7 @@ from imhear_agent.clients.market import (
 from imhear_agent.schemas import AgentContext, QuoteSnapshot
 from imhear_agent.schemas.common import AgentRole, Symbol
 
+from .chart import chart_tool
 from .contracts import (
     Tool,
     ToolExecutionError,
@@ -72,4 +73,5 @@ def market_executor(
             timeout_seconds=client.timeout_seconds,
         )
     )
+    registry.register(chart_tool(client, context))
     return ScopedToolExecutor(registry, AgentRole.MARKET, context.run_id)

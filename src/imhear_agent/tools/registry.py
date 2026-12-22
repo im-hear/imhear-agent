@@ -7,7 +7,7 @@ from imhear_agent.schemas.common import AgentRole
 from .contracts import Tool, ToolName
 
 _ALLOWED = {
-    AgentRole.MARKET: frozenset({ToolName.GET_QUOTE}),
+    AgentRole.MARKET: frozenset({ToolName.GET_QUOTE, ToolName.GET_CHART}),
     AgentRole.NEWS: frozenset({ToolName.SEARCH_DOCUMENTS}),
     AgentRole.TRADING: frozenset({ToolName.GET_ORDER, ToolName.CHECK_ORDER, ToolName.CREATE_DRAFT}),
     AgentRole.DECISION: frozenset(),
