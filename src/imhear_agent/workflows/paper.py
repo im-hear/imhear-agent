@@ -1,13 +1,11 @@
 """Orchestrate one request using server-owned dependencies."""
 
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
-from uuid import uuid4
 
 from imhear_agent.schemas import AgentContext, DecisionResponse, MarketResponse, NewsResponse
-from imhear_agent.schemas.common import AgentRequest, Contract, Text
+from imhear_agent.schemas.common import Contract, Text
 from imhear_agent.workflows.agent import DecisionAgent, merge_analyses
-from imhear_agent.workflows.intake import Question, Route, classify
+from imhear_agent.workflows.intake import Question, Route, build_context, classify
 
 MarketStep = Callable[[AgentContext], Awaitable[tuple[AgentContext, MarketResponse]]]
 NewsStep = Callable[[AgentContext], Awaitable[NewsResponse]]
@@ -40,14 +38,7 @@ async def answer_question(
                 }
             )
         )
-    context = AgentContext(
-        run_id=str(uuid4()),
-        context_version="1",
-        symbol=route.symbol,
-        request=AgentRequest(query=question.query),
-        intent=route.intent,
-        cutoff_at=datetime.now(UTC),
-    )
+    context = build_context(question, route)
     market = None
     if route.intent != "NEWS":
         context, market = await market_step(context)

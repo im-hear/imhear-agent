@@ -2,11 +2,16 @@
 
 import re
 import unicodedata
+from datetime import UTC, datetime
 from typing import Literal
+from uuid import uuid4
 
 from pydantic import Field
 
-from imhear_agent.schemas.common import Contract, Symbol
+from imhear_agent.schemas import AgentContext
+from imhear_agent.schemas.common import AgentRequest, Contract, Symbol
+
+from .market.evidence import Horizon
 
 Intent = Literal["MARKET", "NEWS", "ANALYSIS", "DECISION", "ORDER_DRAFT", "ANALYZED_DRAFT"]
 ALIASES = {
@@ -28,15 +33,62 @@ class Route(Contract):
     intent: Intent | None = None
     symbol: Symbol | None = None
     message: str | None = None
+    horizon: Horizon | None = None
+    mode: Literal["QUOTE", "TREND"] | None = None
+
+
+def build_context(question: Question, route: Route) -> AgentContext:
+    if not route.symbol or not route.intent:
+        raise ValueError("Unresolved question")
+    return AgentContext(
+        run_id=str(uuid4()),
+        context_version="1",
+        symbol=route.symbol,
+        request=AgentRequest(query=question.query),
+        intent=route.intent,
+        cutoff_at=datetime.now(UTC),
+    )
+
+
+_PERIOD = re.compile(r"(?:[0-9]+|한|두|세|일|삼|육|십이)(?:개월|달|년|주간?|일)|분기")
+_HORIZONS = {
+    Horizon.RECENT: ("한달", "1달", "1개월", "일개월", "30일"),
+    Horizon.QUARTER: ("세달", "3달", "3개월", "삼개월", "13주", "13주간", "분기"),
+    Horizon.YEAR: ("1년", "일년", "한해", "12개월", "십이개월"),
+}
+
+
+def market_route(text: str, symbol: str, market: bool) -> Route:
+    periods = _PERIOD.findall(text.replace(symbol, "").replace("한해", "1년"))
+    horizons = {
+        next((h for h, names in _HORIZONS.items() if period in names), None) for period in periods
+    }
+    if (
+        None in horizons
+        or len(horizons) > 1
+        or re.search("지난달|작년|지난분기|이번달|올해|어제", text)
+    ):
+        return Route(symbol=symbol, message="최근 한 달, 3개월, 1년 중 한 기간을 선택해 주세요.")
+    if horizons or re.search("분석|차트|흐름|추세|거래량|고점|저점|고가|저가|수익률|변화", text):
+        return Route(
+            intent="MARKET",
+            symbol=symbol,
+            mode="TREND",
+            horizon=next(iter(horizons), Horizon.RECENT),
+        )
+    if market or re.search("얼마|가격", text):
+        return Route(intent="MARKET", symbol=symbol, mode="QUOTE")
+    return Route(symbol=symbol, message="현재가 또는 기간별 주가 흐름 중 무엇이 궁금하신가요?")
 
 
 def classify(question: Question) -> Route:
     query = unicodedata.normalize("NFKC", question.query).casefold()
     compact = re.sub(r"\s+", "", query)
-    codes = set(re.findall(r"(?<![0-9])[0-9a-z]{6}(?![0-9])", query))
+    if re.search("삼성전자우|카카오뱅크|카카오페이|카카오게임즈|현대차우", compact):
+        return Route(message="지원하는 국내 종목을 한 개 지정해 주세요.")
     symbols = set(re.findall(r"(?<![0-9])[0-9]{6}(?![0-9])", query))
     for symbol, aliases in ALIASES.items():
-        if symbol in codes or any(alias in compact for alias in aliases):
+        if any(alias in compact for alias in aliases):
             symbols.add(symbol)
     if question.symbol:
         symbols.add(question.symbol)
@@ -51,9 +103,8 @@ def classify(question: Question) -> Route:
         return Route(intent="ANALYZED_DRAFT" if decision else "ORDER_DRAFT", symbol=symbol)
     if decision:
         return Route(intent="DECISION", symbol=symbol)
-    if news or market or "분석" in compact:
-        intent = "ANALYSIS" if news and market else "NEWS" if news else "MARKET"
-        return Route(intent=intent, symbol=symbol)
-    return Route(
-        symbol=symbol, message="시세, 뉴스·공시, 판단 또는 주문 초안 중 어떤 작업을 원하시나요?"
-    )
+    if news:
+        return Route(intent="ANALYSIS" if market else "NEWS", symbol=symbol)
+    if re.search("매수|매도|주문|추천|사줘|팔아|예측|전망|날씨", compact):
+        return Route(symbol=symbol, message="현재가와 과거 시세 분석만 지원해요.")
+    return market_route(compact, symbol, market)
