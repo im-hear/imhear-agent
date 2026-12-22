@@ -20,6 +20,7 @@ Source = Literal["wikinews", "opendart"]
 
 class Hit(Contract):
     document_id: Text
+    ordinal: int = Field(ge=0)
     revision: int = Field(gt=0)
     symbol: Symbol
     source: Source
@@ -103,7 +104,7 @@ WITH ranked AS (
  SELECT DISTINCT ON (document_id) * FROM ranked ORDER BY document_id,distance,ordinal
 )
 SELECT document_id,revision,symbol,source,url,license,published_date,published_at,
-       collected_at,content FROM best
+       collected_at,content,ordinal FROM best
 ORDER BY distance,published_date DESC,document_id LIMIT %(limit)s
 """
 
