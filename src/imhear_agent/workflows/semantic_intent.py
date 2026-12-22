@@ -10,6 +10,7 @@ from imhear_agent.clients.llm import LLMError, LLMRequest, Message
 from imhear_agent.clients.provider import ChatCompletionsClient
 from imhear_agent.clients.settings import LLMSettings
 from imhear_agent.schemas.common import Contract
+from imhear_agent.workflows.conversation import contextual_reply, contextual_route
 from imhear_agent.workflows.education import EXPLANATIONS, EducationTopic, education_topic
 from imhear_agent.workflows.intake import (
     _ORDER_BLOCK,
@@ -101,6 +102,8 @@ async def route_question(question: Question) -> Route:
         return Route(intent="GUIDE", message=GUIDES["ORDERS"])
     if topic := education_topic(text):
         return Route(intent="GUIDE", message=EXPLANATIONS[topic])
+    if contextual := contextual_route(question, original):
+        return contextual
     if original.intent is None and resolve_symbol(question) is None:
         if re.search("현재가|주가|차트|시세|매수|매도|주문|공시", text):
             original = Route(
@@ -121,6 +124,8 @@ async def route_question(question: Question) -> Route:
         or ("시장가" in text and "지정가" in text)
     ):
         return original
+    if conversational := await contextual_reply(question):
+        return conversational
     try:
         settings = LLMSettings.from_env()
         if settings.base_url.host != "gms.ssafy.io":

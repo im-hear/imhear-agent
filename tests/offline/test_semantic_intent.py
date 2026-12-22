@@ -1,4 +1,5 @@
 import asyncio
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -6,8 +7,8 @@ from fastapi.testclient import TestClient
 
 from imhear_agent.clients.llm import LLMError, LLMErrorCode
 from imhear_agent.main import app
-from imhear_agent.workflows import semantic_intent
-from imhear_agent.workflows.intake import Question, classify
+from imhear_agent.workflows import conversation, semantic_intent
+from imhear_agent.workflows.intake import ConversationTurn, Question, classify
 from imhear_agent.workflows.semantic_intent import Candidate, accept_candidate, route_question
 
 
@@ -160,3 +161,81 @@ def test_gms_only_for_unresolved_and_uses_no_tools(monkeypatch):
     assert route.destination == "ASSETS"
     assert asyncio.run(route_question(Question(query="어디에서 볼 수 있지"))).intent is None
     assert len(calls) == 2
+
+
+def test_gms_explains_follow_up_using_both_previous_turns(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://gms.ssafy.io/gmsapi/api.openai.com/v1")
+    monkeypatch.setenv("CONVERSATION_MODEL_ENABLED", "true")
+    monkeypatch.setenv("INTENT_MODEL_FALLBACK", "true")
+
+    class Client:
+        def __init__(self, settings):
+            assert settings.timeout_seconds == 8
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            pass
+
+        async def generate_structured(self, request, *, schema):
+            assert not request.tools
+            payload = json.loads(request.messages[-1].content)
+            assert payload == {
+                "question": "쉬운 예를 들어줘",
+                "history": [
+                    {"role": "user", "content": "ETF가 뭐야?"},
+                    {"role": "assistant", "content": "ETF는 여러 종목을 담을 수 있는 펀드예요."},
+                ],
+            }
+            return SimpleNamespace(result=schema(answer="여러 기업을 담은 바구니로 생각해 보세요."))
+
+    monkeypatch.setattr(conversation, "ChatCompletionsClient", Client)
+    response = asyncio.run(
+        route_question(
+            Question(
+                query="쉬운 예를 들어줘",
+                history=(
+                    ConversationTurn(role="user", content="ETF가 뭐야?"),
+                    ConversationTurn(
+                        role="assistant", content="ETF는 여러 종목을 담을 수 있는 펀드예요."
+                    ),
+                    ConversationTurn(role="user", content="계좌번호는 테스트 값"),
+                ),
+            )
+        )
+    )
+    assert response.intent == "GUIDE" and "바구니" in response.message
+
+
+@pytest.mark.parametrize(
+    ("query", "history", "intent", "symbol", "message"),
+    [
+        ("그럼 지금 얼마야?", ["삼성전자 종목 상세"], "MARKET", "005930", None),
+        ("삼성전자", ["현재가 알려줘"], "MARKET", "005930", None),
+        ("현재가는?", ["삼성전자 설명", "삼성전자우"], None, None, "종목 이름"),
+        ("삼성전자 모의 매수하고 싶어", [], "ORDER_DRAFT", "005930", "몇 주"),
+        ("두 주", ["삼성전자 모의 매수하고 싶어"], "ORDER_DRAFT", "005930", "어떤 방식"),
+        (
+            "그럼 시장가로",
+            ["삼성전자 모의 매수하고 싶어", "두 주", "시장가랑 지정가는 뭐가 달라?"],
+            "ORDER_DRAFT",
+            "005930",
+            "패스키",
+        ),
+        ("3주로 바꿔줘", ["삼성전자 시장가 2주 매수"], "ORDER_DRAFT", "005930", "패스키"),
+        ("2주로", ["삼성전자 시장가 1주 매수", "취소해줘"], None, None, "어떤 부분"),
+        ("2주로", ["삼성전자 시장가 1주 매수", "네이버 현재가"], None, None, "어떤 부분"),
+    ],
+)
+def test_contextual_routes(monkeypatch, query, history, intent, symbol, message):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    q = Question(
+        query=query, history=tuple(ConversationTurn(role="user", content=text) for text in history)
+    )
+    route = asyncio.run(route_question(q))
+    assert route.intent == intent
+    assert route.symbol == symbol
+    if message:
+        assert message in route.message

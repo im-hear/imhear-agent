@@ -8,6 +8,11 @@ ImHear AI 서비스의 초기 개발 환경입니다. FastAPI 시작점과 [Agen
 
 규칙이 의도를 확정하지 못하면 GMS로 설정된 `LLM_BASE_URL`과 `LLM_API_KEY`를 사용해 4초 한도의 구조화 분류를 한 번 요청합니다.
 `INTENT_MODEL_FALLBACK=false`로 보조 분류를 끌 수 있습니다.
+
+이전 대화가 있을 때 질문 API는 최근 메시지를 최대 8개 받습니다. 종목을 생략한 시세 질문은
+앞서 사용자 발화에서 확인한 종목을 사용하고, 모의주문 수정은 명시된 조건만 주문 화면에
+인계합니다. 설명을 이어갈 때는 GMS 대화 모델을 사용합니다. `CONVERSATION_LLM_MODEL`
+기본값은 `LLM_MODEL`이며, `CONVERSATION_MODEL_ENABLED=false`로 모델 답변을 끌 수 있습니다.
 모델은 화면이나 조회 의도 후보만 반환하며, 종목은 원문과 앱 컨텍스트에서 검증하고 주문 수량·가격은 원문에 명시된 값만 사용합니다.
 모델 오류나 미설정 시 기존 질문 안내를 표시합니다. 모델에 계좌·패스키·주문 실행 도구를 전달하지 않습니다.
 [시장 분석 Agent](docs/market-analysis.md)는 Spring 시세와 차트를 분석해 MarketResponse를 반환합니다.

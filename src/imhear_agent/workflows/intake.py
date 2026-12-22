@@ -43,9 +43,15 @@ ALIASES = {
 }
 
 
+class ConversationTurn(Contract):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=500, repr=False)
+
+
 class Question(Contract):
     query: str = Field(min_length=1, max_length=500, repr=False)
     symbol: Symbol | None = None
+    history: tuple[ConversationTurn, ...] | None = Field(default=None, max_length=8, repr=False)
 
 
 class Route(Contract):
@@ -179,7 +185,7 @@ def classify(question: Question) -> Route:
     decision = any(word in compact for word in ("판단", "살까", "팔까", "매수할까", "매도할까"))
     buy, sell = "매수" in compact or "구매" in compact, "매도" in compact
     direct_request = re.search(
-        r"(?:매수|매도|구매)(?:해줘|해주세요|하고싶어요?|할게요?)?[.!。！]?$",
+        r"(?:매수|매도|구매)(?:해줘|해주세요|하고싶어(?:요)?|할게요?)?[.!。！]?$",
         compact,
     )
     order_context = (

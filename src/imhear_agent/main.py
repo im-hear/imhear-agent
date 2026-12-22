@@ -43,7 +43,7 @@ async def submit_question(question: Question) -> QuestionResult:
         return QuestionResult(
             route=route.model_copy(
                 update={
-                    "message": "주문 화면에서 주문 조건을 확인해 주세요."
+                    "message": (route.message or "주문 화면에서 주문 조건을 확인해 주세요.")
                     if route.intent != "NEWS"
                     else "뉴스·공시 화면에서 수집된 자료를 확인할 수 있어요.",
                 }
