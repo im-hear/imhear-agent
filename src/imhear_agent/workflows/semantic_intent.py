@@ -83,7 +83,15 @@ async def route_question(question: Question) -> Route:
         settings = LLMSettings.from_env()
         if settings.base_url.host != "gms.ssafy.io":
             return original
-        settings = settings.model_copy(update={"timeout_seconds": 4, "max_output_tokens": 128})
+        settings = LLMSettings.model_validate(
+            {
+                **settings.model_dump(),
+                "model": os.getenv("INTENT_LLM_MODEL") or settings.model,
+                "timeout_seconds": 4,
+                "max_output_tokens": 128,
+                "temperature": None,
+            }
+        )
         async with asyncio.timeout(4), ChatCompletionsClient(settings) as client:
             response = await client.generate_structured(
                 LLMRequest(

@@ -84,11 +84,14 @@ def test_gms_only_for_unresolved_and_uses_no_tools(monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "test-key")
     monkeypatch.setenv("LLM_BASE_URL", "https://gms.ssafy.io/gmsapi/api.openai.com/v1")
     monkeypatch.setenv("INTENT_MODEL_FALLBACK", "true")
+    monkeypatch.setenv("INTENT_LLM_MODEL", "gpt-6-luna")
     calls = []
 
     class Client:
         def __init__(self, settings):
             assert settings.timeout_seconds == 4
+            assert settings.model == "gpt-6-luna"
+            assert settings.temperature is None
 
         async def __aenter__(self):
             return self
