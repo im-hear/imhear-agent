@@ -16,6 +16,7 @@ class ToolGroup(StrEnum):
 
 
 class ToolName(StrEnum):
+    GET_CHART = "get_chart"
     GET_QUOTE = "get_quote"
     SEARCH_DOCUMENTS = "search_documents"
     GET_ORDER = "get_order"
@@ -25,6 +26,7 @@ class ToolName(StrEnum):
     @property
     def group(self) -> ToolGroup:
         return {
+            ToolName.GET_CHART: ToolGroup.FINANCE,
             ToolName.GET_QUOTE: ToolGroup.FINANCE,
             ToolName.SEARCH_DOCUMENTS: ToolGroup.NEWS_DISCLOSURE,
             ToolName.GET_ORDER: ToolGroup.PAPER,
@@ -85,3 +87,7 @@ class ToolInputError(ToolExecutionError):
 
 class ToolOutputError(ToolExecutionError):
     """The upstream response failed adapter-level validation."""
+
+
+class ToolAccessDenied(ToolExecutionError):
+    """Definitive denial before any write, never an uncertain upstream outcome."""

@@ -66,7 +66,7 @@ def test_allowlist():
     for name in ToolName:
         registry.register(make_tool(name))
     assert {name.group for name in ToolName} == set(ToolGroup)
-    assert [t.name for t in registry.available(AgentRole.MARKET)] == ["get_quote"]
+    assert {t.name for t in registry.available(AgentRole.MARKET)} == {"get_quote", "get_chart"}
     assert [t.name for t in registry.available(AgentRole.NEWS)] == ["search_documents"]
     assert not registry.definitions(AgentRole.DECISION)
     assert {t.name for t in registry.definitions(AgentRole.TRADING)} == {

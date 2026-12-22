@@ -22,7 +22,8 @@ from imhear_agent.schemas import (
     TradingResponse,
 )
 from imhear_agent.schemas.common import AgentRole as AgentRole
-from imhear_agent.tools.executor import ToolCallError
+from imhear_agent.schemas.handoff import check_evidence, decision_stop, trading_stop
+from imhear_agent.tools.executor import ScopedToolExecutor, ToolCallError
 
 
 class ToolExecutor(Protocol):
@@ -60,10 +61,22 @@ class Agent[Input: (AgentContext, DecisionRequest, TradingRequest), Output: Agen
         # Without a valid scope we cannot safely construct a correlated error.
         validated = self.input_type.model_validate(request)
         context = validated if isinstance(validated, AgentContext) else validated.context
-        if self.tools.role != self.role or self.tools.run_id != context.run_id:
+        if (
+            self.tools.role != self.role
+            or self.tools.run_id != context.run_id
+            or (
+                isinstance(self.tools, ScopedToolExecutor)
+                and self.tools.registry.trading_request is not None
+                and self.tools.registry.trading_request != validated
+            )
+        ):
             return self._failure(
                 context, "TOOL_SCOPE_MISMATCH", "도구 실행 범위가 다릅니다.", blocked=True
             )
+        if isinstance(validated, DecisionRequest) and (stop := decision_stop(validated)):
+            return stop
+        if isinstance(validated, TradingRequest) and (stop := trading_stop(validated)):
+            return stop
         try:
             raw = await self._run(validated)
             # Pydantic may coerce generic responses with an empty result across roles.
@@ -97,6 +110,11 @@ class Agent[Input: (AgentContext, DecisionRequest, TradingRequest), Output: Agen
 
         try:
             context.check_scope(response)
+            if isinstance(validated, DecisionRequest) and response.result is not None:
+                if response.cutoff_at is not None and response.cutoff_at != context.cutoff_at:
+                    raise ValueError("Unexpected decision cutoff")
+                check_evidence(validated, response.result)
+                response = response.model_copy(update={"cutoff_at": context.cutoff_at})
             if isinstance(response.result, MarketAnalysis | NewsAnalysis):
                 response.result.check_context(context)
         except ValueError:
@@ -150,3 +168,14 @@ def merge_analyses(
     if not isinstance(market, MarketResponse) or not isinstance(news, NewsResponse):
         raise TypeError("Expected one typed response from each analysis role")
     return DecisionRequest(context=context, market=market, news=news, account=account)
+
+
+def handoff_to_trading(
+    order: TradingRequest, *, analyses: DecisionRequest, decision: DecisionResponse
+) -> TradingRequest:
+    """Attach evidence without deriving user intent, account or terms from a model result."""
+    if order.context.intent != "ANALYZED_DRAFT" or order.decision or order.analyses:
+        raise ValueError("Expected a new analysis-based draft request")
+    return TradingRequest.model_validate(
+        order.model_copy(update={"analyses": analyses, "decision": decision})
+    )

@@ -11,6 +11,7 @@ from imhear_agent.clients.market import MarketSettings, SpringMarketClient
 from imhear_agent.clients.provider import ChatCompletionsClient
 from imhear_agent.clients.settings import LLMSettings
 from imhear_agent.schemas import AgentContext
+from imhear_agent.tools.chart import ChartOutput
 from imhear_agent.tools.quote import QuoteOutput, market_executor
 
 pytestmark = pytest.mark.skipif(
@@ -67,5 +68,30 @@ def test_live_call_to_spring():
             snapshot = QuoteOutput.model_validate(result).quote
             assert snapshot.symbol == ctx.symbol
             print("Model", reply.model, reply.usage, reply.latency_ms, "Spring", snapshot.status)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("interval", ["DAY", "WEEK", "MONTH"])
+def test_spring_chart(interval):
+    if not os.getenv("SPRING_CHART_START") or not os.getenv("SPRING_CHART_END"):
+        pytest.skip("Set SPRING_CHART_START and SPRING_CHART_END to a populated range")
+
+    async def run():
+        async with SpringMarketClient(MarketSettings.from_env()) as client:
+            ctx = scope()
+            tools = market_executor(client, ctx)
+            result = await tools.execute(
+                name="get_chart",
+                arguments=dict(
+                    symbol=ctx.symbol,
+                    interval=interval,
+                    start=os.environ["SPRING_CHART_START"],
+                    end=os.environ["SPRING_CHART_END"],
+                ),
+            )
+            chart = ChartOutput.model_validate(result).chart
+            assert chart.bars and chart.interval == interval
+            print("Spring", interval, len(chart.bars))
 
     asyncio.run(run())

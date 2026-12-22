@@ -13,6 +13,7 @@ from imhear_agent.schemas.common import AgentError, AgentRole
 
 from .contracts import (
     Tool,
+    ToolAccessDenied,
     ToolExecutionError,
     ToolInputError,
     ToolName,
@@ -43,6 +44,9 @@ class ScopedToolExecutor:
     def __post_init__(self) -> None:
         if not isinstance(self.role, AgentRole) or not self.run_id or not self.run_id.isprintable():
             raise ValueError("Invalid trusted execution scope")
+        bound = self.registry.trading_request
+        if bound is not None and bound.context.run_id != self.run_id:
+            raise ValueError("Trading registry belongs to another run")
 
     async def execute(self, *, name: str, arguments: Mapping[str, object]) -> Mapping[str, object]:
         outcome = await self.run({"name": name, "arguments": arguments})
@@ -105,6 +109,8 @@ class ScopedToolExecutor:
             )
         except TimeoutError:
             code = "TOOL_TIMEOUT"
+        except ToolAccessDenied:
+            return self._failure("TOOL_FORBIDDEN")
         except ToolNoData:
             if tool.name != ToolName.CREATE_DRAFT:
                 return ToolResult(run_id=self.run_id, status="NO_DATA")

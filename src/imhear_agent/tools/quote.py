@@ -1,4 +1,4 @@
-"""Bind get_quote to a server-resolved analysis scope, never to an arbitrary URL."""
+"""Bind market tools to a server-resolved analysis scope, never to an arbitrary URL."""
 
 from imhear_agent.clients.market import (
     InvalidMarketQuery,
@@ -9,6 +9,7 @@ from imhear_agent.clients.market import (
 from imhear_agent.schemas import AgentContext, QuoteSnapshot
 from imhear_agent.schemas.common import AgentRole, Symbol
 
+from .chart import chart_tool
 from .contracts import (
     Tool,
     ToolExecutionError,
@@ -64,7 +65,7 @@ def market_executor(
             name=ToolName.GET_QUOTE,
             description=(
                 "확정된 6자리 KRX 종목의 최근 수신 시세를 조회합니다. "
-                "가격, 통화, 출처, 기준 시각과 상태를 유지하고 fresh만 최신 시세로 사용하세요."
+                "전일 종가·등락은 AVAILABLE일 때만, 최신 가격은 fresh일 때만 사용하세요."
             ),
             input_type=QuoteInput,
             output_type=QuoteOutput,
@@ -72,4 +73,5 @@ def market_executor(
             timeout_seconds=client.timeout_seconds,
         )
     )
+    registry.register(chart_tool(client, context))
     return ScopedToolExecutor(registry, AgentRole.MARKET, context.run_id)
