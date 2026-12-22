@@ -9,7 +9,7 @@ ImHear AI 서비스의 초기 개발 환경입니다. FastAPI 시작점과 [Agen
 
 [Tool Harness 사용법](docs/tool-harness.md)에서 역할별 권한, 등록과 실행, 오류 처리 예제를 확인할 수 있습니다.
 
-[Spring 현재가 조회 가이드](docs/spring-quote.md)에서 Market 전용 `get_quote` 설정과 연동 테스트를 확인할 수 있습니다.
+[Spring 현재가·차트 조회 가이드](docs/spring-quote.md)에서 MARKET 전용 `get_quote`(전일 대비 등락 포함)와 `get_chart`(일봉·주봉·월봉) 설정과 연동 테스트를 확인할 수 있습니다.
 
 [Agent 독립 실행 가이드](docs/offline-agents.md)에서 외부 서비스 없이 Decision과 Trading 예제를 실행할 수 있습니다.
 

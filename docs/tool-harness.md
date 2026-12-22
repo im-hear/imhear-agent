@@ -22,7 +22,7 @@ flowchart LR
 
 | 역할 | 분류 | 등록할 수 있는 이름 |
 | --- | --- | --- |
-| Market | 금융 | `get_quote` |
+| Market | 금융 | `get_quote`, `get_chart` |
 | News | 뉴스·공시 | `search_documents` |
 | Trading | 모의투자 | `get_order`, `check_order`, `create_draft` |
 | Decision | 없음 | 직접 호출 없이 분석 결과를 입력받음 |
@@ -89,7 +89,7 @@ assert outcome.status == "SUCCESS" and outcome.result == {"title": "모의 공�
 | --- | --- |
 | 역할 또는 실행 ID 불일치 | Agent가 `BLOCKED / TOOL_SCOPE_MISMATCH` 반환 |
 | 역할에 없는 등록 Tool | `BLOCKED / TOOL_FORBIDDEN` |
-| [현재가 조회](spring-quote.md) 시 시세 미수신 | `NO_DATA` (결과와 오류 없음) |
+| [시세 조회](spring-quote.md) 시 현재가 미수신 또는 빈 차트 | `NO_DATA` (결과와 오류 없음) |
 | 미등록 이름 | `FAILED / TOOL_NOT_FOUND` |
 | 요청 또는 응답 위반 | `FAILED / INVALID_TOOL_INPUT` 또는 `INVALID_TOOL_OUTPUT` |
 | 조회 타임아웃 또는 어댑터 오류 | `FAILED / TOOL_TIMEOUT` 또는 `TOOL_FAILED` |
