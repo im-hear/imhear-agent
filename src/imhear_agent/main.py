@@ -12,13 +12,16 @@ from pydantic import ValidationError
 from imhear_agent.clients.market import MarketSettings, SpringMarketClient
 from imhear_agent.clients.provider import ChatCompletionsClient
 from imhear_agent.clients.settings import LLMSettings
+from imhear_agent.schemas import AgentError, MarketResponse, NewsResponse
 from imhear_agent.schemas.common import AgentRole, Symbol
+from imhear_agent.tools.documents import news_executor
 from imhear_agent.tools.executor import ScopedToolExecutor
 from imhear_agent.tools.registry import ToolRegistry
 from imhear_agent.workflows.intake import Question, build_context, classify
 from imhear_agent.workflows.market.analysis import analyze_market
 from imhear_agent.workflows.market.evidence import Horizon
 from imhear_agent.workflows.market.reply import MarketReply, summarize
+from imhear_agent.workflows.news import DocumentAgent
 from imhear_agent.workflows.paper import QuestionResult, answer_question
 from imhear_agent.workflows.paper_decision import PaperDecisionAgent
 
@@ -38,37 +41,57 @@ async def submit_question(question: Question) -> QuestionResult:
     route = classify(question)
     if route.intent is None:
         return QuestionResult(route=route)
-    if route.intent in {"ORDER_DRAFT", "ANALYZED_DRAFT", "NEWS"}:
+    if route.intent in {"ORDER_DRAFT", "ANALYZED_DRAFT"}:
         return QuestionResult(
-            route=route.model_copy(
-                update={
-                    "message": "주문 화면에서 주문 조건을 확인해 주세요."
-                    if route.intent != "NEWS"
-                    else "뉴스·공시 분석 연결을 기다리고 있어요.",
-                }
-            )
+            route=route.model_copy(update={"message": "주문 화면에서 주문 조건을 확인해 주세요."})
         )
     try:
-        market_settings = MarketSettings.from_env()
+        market_settings = None if route.intent == "NEWS" else MarketSettings.from_env()
         llm_settings = None if route.mode == "QUOTE" else LLMSettings.from_env()
     except (ValidationError, ValueError):
         raise HTTPException(status_code=503, detail="AGENT_NOT_CONFIGURED") from None
     async with AsyncExitStack() as stack:
-        market = await stack.enter_async_context(SpringMarketClient(market_settings))
+        market = (
+            await stack.enter_async_context(SpringMarketClient(market_settings))
+            if market_settings
+            else None
+        )
         llm = (
             await stack.enter_async_context(ChatCompletionsClient(llm_settings))
             if llm_settings is not None
             else None
         )
 
-        async def market_step(context):
-            return await analyze_market(
-                context,
-                client=market,
-                llm=llm,
-                horizon=route.horizon or Horizon.RECENT,
-                quote_only=route.mode == "QUOTE",
+        def timeout_result(response, context):
+            return response(
+                run_id=context.run_id,
+                context_version=context.context_version,
+                symbol=context.symbol,
+                status="FAILED",
+                error=AgentError(
+                    code="UPSTREAM_TIMEOUT", detail="조회 시간이 초과됐어요.", retryable=False
+                ),
             )
+
+        async def market_step(context):
+            try:
+                async with asyncio.timeout(11 if route.intent != "MARKET" else 23):
+                    return await analyze_market(
+                        context,
+                        client=market,
+                        llm=llm,
+                        horizon=route.horizon or Horizon.RECENT,
+                        quote_only=route.mode == "QUOTE",
+                    )
+            except TimeoutError:
+                return context, timeout_result(MarketResponse, context)
+
+        async def news_step(context):
+            try:
+                async with asyncio.timeout(22 if route.intent == "NEWS" else 12):
+                    return await DocumentAgent(llm=llm, tools=news_executor(context)).run(context)
+            except TimeoutError:
+                return timeout_result(NewsResponse, context)
 
         def decision_factory(context):
             if llm is None:
@@ -79,7 +102,10 @@ async def submit_question(question: Question) -> QuestionResult:
             )
 
         return await answer_question(
-            question, market_step=market_step, decision_factory=decision_factory
+            question,
+            market_step=market_step,
+            news_step=news_step,
+            decision_factory=decision_factory,
         )
 
 
