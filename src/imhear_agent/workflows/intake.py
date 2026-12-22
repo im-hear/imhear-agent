@@ -99,18 +99,48 @@ def classify(question: Question) -> Route:
     market = any(word in compact for word in ("현재가", "주가", "차트", "시세", "등락"))
     decision = any(word in compact for word in ("판단", "살까", "팔까", "매수할까", "매도할까"))
     buy, sell = "매수" in compact or "구매" in compact, "매도" in compact
-    explicit_terms = (
+    direct_request = re.search(
+        r"(?:매수|매도|구매)(?:해줘|해주세요|하고싶어요?|할게요?)?[.!。！]?$",
+        compact,
+    )
+    order_context = (
         ("시장가" in compact) != ("지정가" in compact)
-        and re.search(r"[0-9]+주", compact) is not None
-        and not news
-        and not market
-        and not decision
+        or "모의" in compact
+        or re.search(r"[0-9]+주", compact) is not None
     )
     ambiguous = any(
         word in compact
-        for word in ("아니", "않", "말고", "금지", "취소", "말아", "대신", "빼고", "하지마")
+        for word in (
+            "아니",
+            "않",
+            "말고",
+            "금지",
+            "취소",
+            "말아",
+            "대신",
+            "빼고",
+            "하지마",
+            "방법",
+            "뜻",
+            "의미",
+            "내역",
+            "했어",
+            "추천",
+            "가능여부",
+            "비교",
+            "조건이면",
+        )
     )
-    if buy != sell and not ambiguous and ("초안" in compact or explicit_terms):
+    mixed_price_type = "시장가" in compact and "지정가" in compact
+    if (
+        buy != sell
+        and not ambiguous
+        and not mixed_price_type
+        and (
+            "초안" in compact
+            or (direct_request and order_context and not (news or market or decision))
+        )
+    ):
         # Only classify. The authenticated order form owns confirmation and writes.
         return Route(intent="ANALYZED_DRAFT" if decision else "ORDER_DRAFT", symbol=symbol)
     if decision:
