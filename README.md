@@ -1,7 +1,16 @@
 # imhear-agent
 
 ImHear AI 서비스의 초기 개발 환경입니다. FastAPI 시작점과 [Agent 공통 스키마 및 JSON 예시](docs/agent-schemas.md)를 포함합니다.
-[시장 분석 Agent](docs/market-analysis.md)는 Spring 시세와 차트를 분석해 MarketResponse를 반환합니다. 사용자 요청 라우팅과 제품 API 연결은 별도 작업입니다.
+[시장 분석 Agent](docs/market-analysis.md)는 Spring 시세와 차트를 분석해 MarketResponse를 반환합니다.
+
+### 모의투자 에이전트 내부 진입점
+
+- `POST /internal/v1/questions`에 `Agent-Token` 헤더와 `{"query":"삼성전자 현재가"}`를 전달합니다. `AGENT_INTERNAL_TOKEN`이 설정된 서버에서만 사용할 수 있습니다.
+- 시장 분석에는 `SPRING_MARKET_BASE_URL`과 기존 `LLM_*` 환경변수를 사용합니다. 모델 자격 증명은 서버에서 관리합니다.
+- 주문 질문은 주문 입력으로 안내합니다. 인증된 서버 어댑터는 계좌 권한·확인된 주문 조건·지속되는 요청 키를 바인딩한 후 `prepare_paper_order(scope, port)`를 호출합니다. 결과 범위는 모의주문 초안까지입니다.
+- 뉴스·공시 구현은 `answer_question`의 `news_step`에 주입할 수 있습니다. 근거를 받지 못하면 Decision은 중단되고, 검증된 매매 기준이 없는 경우 보류합니다.
+
+인증된 서버는 `create_spring_paper_draft`에 회원 액세스 토큰, 확인한 계좌, 주문 요청과 기존 요청 키를 전달합니다. 어댑터는 Spring에서 회원과 모의계좌 연결을 다시 확인하고 동일한 HTTP 세션으로 CSRF와 초안 API를 호출합니다. 내부 질문 API는 계좌 식별자나 주문 수량을 입력으로 받지 않습니다.
 
 [Agent 구현 및 독립 실행 예제](docs/agent-execution.md)에서 역할별 비동기 실행 규격과 결과 병합 방법을 확인할 수 있습니다.
 

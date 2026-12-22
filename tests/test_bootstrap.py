@@ -10,4 +10,16 @@ def test_openapi_is_available_without_external_services():
         response = client.get("/openapi.json")
     assert response.status_code == 200
     assert response.json()["info"]["title"] == "imhear-agent"
-    assert response.json()["paths"] == {}
+    assert "/internal/v1/questions" in response.json()["paths"]
+
+
+def test_question_intake_requires_internal_token(monkeypatch):
+    monkeypatch.setenv("AGENT_INTERNAL_TOKEN", "test-only-token")
+    with TestClient(app) as client:
+        path = "/internal/v1/questions"
+        data = {"query": "삼성전자 매수 초안"}
+        assert client.post(path, json=data).status_code == 401
+        result = client.post(path, json=data, headers={"Agent-Token": "test-only-token"})
+    assert result.status_code == 200
+    assert result.json()["route"]["intent"] == "ORDER_DRAFT"
+    assert result.json()["route"]["symbol"] == "005930"
