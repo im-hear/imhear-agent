@@ -26,9 +26,9 @@ from .test_decision import SampleDecision
 from .test_trading import SampleTrading
 
 
-def test_my_decision(decision_request, decision_llm, decision_tools):
+def test_my_decision(judgment_request, decision_llm, decision_tools):
     agent = SampleDecision(llm=decision_llm, tools=decision_tools)
-    reply = asyncio.run(agent.run(decision_request))
+    reply = asyncio.run(agent.run(judgment_request))
     assert reply.status == "SUCCESS"
 
 
@@ -41,6 +41,7 @@ def test_my_trading(trading_request, mock_llm, tool_executor):
 | fixture | 제공하는 값 |
 | --- | --- |
 | `agent_context` | 기본 분석 요청의 공통 기준 시각, 종목, 합성 시세 |
+| `judgment_request` | 판단 실행용 DECISION 요청 및 fresh 상태를 모사한 합성 시세 |
 | `decision_request` | 동일한 실행 ID와 기준 시각으로 검증한 시장·뉴스 분석 결과 |
 | `decision_llm`, `decision_tools` | 예시 근거를 참조하는 고정 HOLD 응답 1개와 직접 호출 권한이 없는 실행기 |
 | `trading_request` | 보유량 3주, 주문 가능 금액 100000.00원, 모의 매수 2주 요청 |

@@ -154,7 +154,7 @@ Agent 실행 범위 검사 전후에는 기존 병렬 분석과 결과 병합 �
 | --- | --- | --- |
 | get_order | 서버가 조회 대상 order_number를 지정. get_order(number) | 당일 주문 내역에서 해당 행을 선택하고 상위 accountId를 붙인다. 계좌·종목·주문번호 확인 후 방향, 수량, 체결·잔여 수량, 상태만 반환한다. |
 | check_order | 주문 조건 완성. check_order(terms) | order-capacity에 symbol, side, orderType, 지정가일 때만 limitPrice를 전달한다. 일치 여부 확인 후 availableAmount, availableQuantity, referencePrice, fetchedAt만 반환한다. |
-| create_draft | ORDER_DRAFT 의도, 완전한 조건, 서버의 명시적 draft_key. create_draft(body, key=...) | order-drafts 본문과 Idempotency-Key를 전달한다. 계좌와 v1 DRAFT 응답을 확인하고 #36 Draft만 반환한다. 승인·전송 Tool은 제공하지 않는다. |
+| create_draft | 직접 초안 또는 [분석 기반 인계](agent-execution.md#인계-계약-38) 검증 통과, 완전한 조건, 서버의 명시적 draft_key. create_draft(body, key=...) | order-drafts 본문과 Idempotency-Key를 전달한다. 계좌와 v1 DRAFT 응답을 확인하고 #36 Draft만 반환한다. 승인·전송 Tool은 제공하지 않는다. |
 
 권한이 없는 조회는 `ToolAccessDenied`로 전달한다. 정상 조회 결과가 없으면 None을 반환한다. 수량 0은 유효한 조회 결과다.
 확실한 거부는 BLOCKED / TOOL_FORBIDDEN, 빈 조회는 NO_DATA, 응답 불일치는 INVALID_TOOL_OUTPUT으로 처리한다.

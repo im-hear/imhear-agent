@@ -31,7 +31,7 @@ assert DecisionRequest.model_validate_json(request.model_dump_json()) == request
 ## 입력과 출처
 
 - JSON은 camelCase로 출력한다. Python에서는 snake_case로 생성할 수도 있다. 미정의 필드와 알 수 없는 상태값을 거부한다. `model_json_schema()`로 구조를 확인하고 필드 간 제약은 Pydantic 검증을 통과해야 한다.
-- AgentContext는 단일 KRX 종목이 정해진 이후 사용한다. 종목 미확정 시 먼저 되묻는다. `symbol`은 앞자리 0을 포함한 숫자 6자리다. `intent`는 MARKET, NEWS, ANALYSIS, ORDER_DRAFT 중 하나다.
+- AgentContext는 단일 KRX 종목이 정해진 이후 사용한다. 종목 미확정 시 먼저 되묻는다. `symbol`은 앞자리 0을 포함한 숫자 6자리다. `intent`는 MARKET, NEWS, ANALYSIS, DECISION, ORDER_DRAFT, ANALYZED_DRAFT 중 하나다. [의도별 실행 범위](agent-execution.md#인계-계약-38)를 따른다.
 - 서버가 부여하는 `runId`는 실행 식별자, `contextVersion`은 해당 실행의 분석 입력 버전이다. 분석 시점이나 스냅샷을 교체하면 새 버전을 사용한다. 분석 결과를 넘길 때 두 값과 종목이 모두 일치해야 한다. 사용자 인증과 소유권 검사는 서버 책임이며 이 ID들로 권한을 부여하지 않는다.
 - 시각은 UTC 또는 오프셋을 포함한 ISO 8601 문자열이다. `cutoffAt`과 같은 시각까지 허용한다. 이후의 시세 발생·수신, 계좌 조회 기준, 시장 수치, 문서 공개·수집 시각은 거부한다.
 - `quote`는 생략 또는 null이 가능하다. Spring의 eventId를 quoteSnapshotId로 매핑한다. price는 1~12자리 양의 원화 정수 문자열이다. fresh, stale, sample은 asOf가 필수다. unverified는 asOf가 null이고 receivedAt으로 대체하지 않는다. future는 분석에서 제외한다. 지연 판단은 Spring이 담당한다.
@@ -58,7 +58,7 @@ error에는 대문자 코드 code, 공개 가능한 설명 detail, 재시도 가
 ## Decision·Trading 연동 검토 항목
 
 - account는 판단·초안 입력에서만 선택적으로 제공한다. Spring이 허용한 해당 종목의 주문 가능 원화 금액(0 이상 십진 문자열)과 보유 수량(0 이상 정수), 기준 시각, 스냅샷 ID만 사용한다. 미제공은 잔고 0을 뜻하지 않는다. 권한 거부는 BLOCKED로 전달한다. 계좌 원문이나 전체 요청을 로그·프롬프트에 넣지 않는다.
-- 직접 요청은 decision을 생략할 수 있다. 분석을 거치면 decision의 runId, contextVersion, symbol이 현재 실행과 일치해야 한다. BUY, SELL, HOLD 판단으로 주문 의도나 조건을 채우지 않는다.
+- 직접 초안 요청에는 analyses와 decision을 넣지 않는다. 분석 기반 초안은 원래 DecisionRequest를 analyses에, 검증된 DecisionResponse를 decision에 담는다. 판단의 runId, contextVersion, symbol, cutoffAt과 원본 분석의 전체 Context 및 계좌 스냅샷이 일치해야 한다. 예전 cutoffAt 없는 판단은 읽을 수 있지만 초안에 사용할 수 없다. BUY, SELL, HOLD 판단으로 주문 의도나 조건을 채우지 않는다.
 
 ### 모의주문 입력 및 결과 (#36)
 
