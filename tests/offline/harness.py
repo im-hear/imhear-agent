@@ -1,21 +1,22 @@
 """In-memory adapters bound to a single synthetic request."""
 
-from typing import Literal
 from unittest.mock import AsyncMock
 
-from pydantic import Field
-
+from imhear_agent.clients.drafts import draft_body, parse_draft
 from imhear_agent.clients.mock import MockLLMClient
 from imhear_agent.schemas import AccountSnapshot, Draft, TradingRequest
 from imhear_agent.schemas.common import AgentRole
+from imhear_agent.schemas.trading import OrderType, Quantity, Side, Won
 from imhear_agent.tools.contracts import Tool, ToolExecutionError, ToolName, ToolPayload
 from imhear_agent.tools.executor import ScopedToolExecutor
 from imhear_agent.tools.registry import ToolRegistry
 
 
 class OrderInput(ToolPayload):
-    side: Literal["BUY", "SELL"]
-    quantity: int = Field(gt=0)
+    side: Side
+    quantity: Quantity
+    order_type: OrderType
+    limit_price: Won | None = None
 
 
 class AccountResult(ToolPayload):
@@ -50,12 +51,11 @@ def trading_tools(request: TradingRequest, *, fail: ToolName | None = None) -> S
         if (
             request.account is None
             or fail == ToolName.CREATE_DRAFT
-            or (order.side, order.quantity) != (request.side, request.quantity)
+            or order.model_dump() != request.model_dump(include=set(OrderInput.model_fields))
         ):
             raise ToolExecutionError()
-        return DraftResult(
-            draft=Draft(draft_id="mock-draft", side=order.side, quantity=order.quantity)
-        )
+        response = {**draft_body(request), "version": 1, "status": "DRAFT", "draftId": "mock-draft"}
+        return DraftResult(draft=parse_draft(request, response))
 
     for name, inputs, outputs, handler in (
         (ToolName.CHECK_ORDER, ToolPayload, AccountResult, check),

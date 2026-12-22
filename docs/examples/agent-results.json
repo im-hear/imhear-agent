@@ -16,7 +16,7 @@
       "runId": "run-2",
       "contextVersion": "v2",
       "symbol": "005930",
-      "request": {"query": "이 종목 모의 매수 초안을 만들어 줘."},
+      "request": {"query": "이 종목 시장가 모의 매수 초안을 만들어 줘."},
       "intent": "ORDER_DRAFT",
       "cutoffAt": "2026-12-10T11:05:00+09:00"
     },
@@ -28,7 +28,8 @@
       "orderableAmount": "100000.00",
       "heldQuantity": 0
     },
-    "side": "BUY"
+    "side": "BUY",
+    "orderType": "MARKET"
   },
   "tradingResponse": {
     "runId": "run-2",
