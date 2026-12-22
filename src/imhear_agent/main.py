@@ -2,6 +2,7 @@
 
 import os
 import secrets
+from contextlib import AsyncExitStack
 from typing import Annotated
 
 from fastapi import FastAPI, Header, HTTPException
@@ -15,6 +16,7 @@ from imhear_agent.tools.executor import ScopedToolExecutor
 from imhear_agent.tools.registry import ToolRegistry
 from imhear_agent.workflows.intake import Question, classify
 from imhear_agent.workflows.market.analysis import analyze_market
+from imhear_agent.workflows.market.evidence import Horizon
 from imhear_agent.workflows.paper import QuestionResult, answer_question
 from imhear_agent.workflows.paper_decision import PaperDecisionAgent
 
@@ -45,18 +47,29 @@ async def submit_question(
         )
     try:
         market_settings = MarketSettings.from_env()
-        llm_settings = LLMSettings.from_env()
+        llm_settings = None if route.mode == "QUOTE" else LLMSettings.from_env()
     except (ValidationError, ValueError):
         raise HTTPException(status_code=503, detail="AGENT_NOT_CONFIGURED") from None
-    async with (
-        SpringMarketClient(market_settings) as market,
-        ChatCompletionsClient(llm_settings) as llm,
-    ):
+    async with AsyncExitStack() as stack:
+        market = await stack.enter_async_context(SpringMarketClient(market_settings))
+        llm = (
+            await stack.enter_async_context(ChatCompletionsClient(llm_settings))
+            if llm_settings is not None
+            else None
+        )
 
         async def market_step(context):
-            return await analyze_market(context, client=market, llm=llm)
+            return await analyze_market(
+                context,
+                client=market,
+                llm=llm,
+                horizon=route.horizon or Horizon.RECENT,
+                quote_only=route.mode == "QUOTE",
+            )
 
         def decision_factory(context):
+            if llm is None:
+                raise RuntimeError("Decision requires a configured model")
             return PaperDecisionAgent(
                 llm=llm,
                 tools=ScopedToolExecutor(ToolRegistry(), AgentRole.DECISION, context.run_id),

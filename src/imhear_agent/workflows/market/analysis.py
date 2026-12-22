@@ -100,8 +100,9 @@ async def analyze_market(
     context: AgentContext,
     *,
     client: SpringMarketClient,
-    llm: LLMClient,
+    llm: LLMClient | None,
     horizon: Horizon = Horizon.RECENT,
+    quote_only: bool = False,
 ) -> tuple[AgentContext, MarketResponse]:
     """Return the immutable context to pass to News and merge_analyses alongside the result."""
     context = AgentContext.model_validate(context)
@@ -124,5 +125,31 @@ async def analyze_market(
                     status=outcome.status,
                     error=failure,
                 )
+    if quote_only:
+        facts = quote_facts(context.quote)
+        result = (
+            MarketAnalysis(
+                facts=tuple(facts),
+                interpretation="기준 시각에 확인한 현재가입니다.",
+                risks=(),
+                uncertainties=(),
+            )
+            if facts
+            else None
+        )
+        response = MarketResponse(
+            run_id=context.run_id,
+            context_version=context.context_version,
+            symbol=context.symbol,
+            status="SUCCESS" if result else "FAILED" if failure else "NO_DATA",
+            result=result,
+            error=failure,
+            message=None if result or failure else "검증된 현재가를 확인할 수 없습니다.",
+        )
+        if result is not None:
+            result.check_context(context)
+        return context, response
+    if llm is None:
+        raise ValueError("Market trend analysis requires a model")
     agent = MarketAnalysisAgent(llm=llm, tools=tools, horizon=horizon, quote_error=failure)
     return context, await agent.run(context)
