@@ -64,7 +64,7 @@ def market_executor(
             name=ToolName.GET_QUOTE,
             description=(
                 "확정된 6자리 KRX 종목의 최근 수신 시세를 조회합니다. "
-                "가격, 통화, 출처, 기준 시각과 상태를 유지하고 fresh만 최신 시세로 사용하세요."
+                "전일 종가·등락은 AVAILABLE일 때만, 최신 가격은 fresh일 때만 사용하세요."
             ),
             input_type=QuoteInput,
             output_type=QuoteOutput,

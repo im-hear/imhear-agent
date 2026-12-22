@@ -156,3 +156,45 @@ def test_required_fields_and_size(quote_json):
             fetch(lambda req, data=body: httpx.Response(200, json=data))
     with pytest.raises(InvalidQuote):
         fetch(lambda req: httpx.Response(200, json={**quote_json, "extra": "a" * 65536}))
+
+
+@pytest.mark.parametrize("status", ["MISSING", "INVALID", "UNAVAILABLE", "NOT_APPLICABLE", None])
+def test_missing_change_keeps_quote(quote_json, status):
+    quote_json["previousCloseStatus"] = status
+    quote = fetch(lambda _: httpx.Response(200, json=quote_json))
+    assert quote.previous_close_status == status and quote.change_rate is None
+    quote_json["changeAmount"] = "0"
+    with pytest.raises(InvalidQuote):
+        fetch(lambda _: httpx.Response(200, json=quote_json))
+
+
+@pytest.mark.parametrize(
+    "price,amount,rate,direction",
+    [
+        ("20001", "1", "0.01", "UP"),
+        ("19999", "-1", "-0.01", "DOWN"),
+        ("20000", "0", "0.00", "FLAT"),
+    ],
+)
+def test_change_half_up_and_kst(quote_json, price, amount, rate, direction):
+    quote_json.update(
+        price=price,
+        asOf="2026-12-09T15:00:00Z",
+        previousCloseStatus="AVAILABLE",
+        previousClose="20000",
+        previousCloseDate="2026-12-09",
+        changeAmount=amount,
+        changeRate=rate,
+        direction=direction,
+    )
+    quote = fetch(lambda _: httpx.Response(200, json=quote_json))
+    assert (quote.change_amount, quote.change_rate, quote.direction) == (amount, rate, direction)
+    for bad in (
+        {"previousClose": "0"},
+        {"changeRate": "10.00"},
+        {"direction": None},
+        {"previousCloseDate": "2026-12-10"},
+        {"changeAmount": 1},
+    ):
+        with pytest.raises(InvalidQuote):
+            fetch(lambda _, bad=bad: httpx.Response(200, json={**quote_json, **bad}))

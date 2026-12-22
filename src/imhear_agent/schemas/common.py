@@ -1,12 +1,31 @@
 """Shared internal agent contracts. No HTTP or workflow dependencies."""
 
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    model_validator,
+)
 from pydantic.alias_generators import to_camel
 
+KST = timezone(timedelta(hours=9))
+
+
+def _calendar_day(value: str) -> str:
+    date.fromisoformat(value)
+    return value
+
+
+Day = Annotated[
+    str, Field(pattern=r"^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$"), AfterValidator(_calendar_day)
+]
 Text = Annotated[str, Field(min_length=1)]
 Symbol = Annotated[str, Field(pattern=r"^[0-9]{6}$")]
 
