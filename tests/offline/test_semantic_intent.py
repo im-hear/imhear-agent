@@ -46,7 +46,7 @@ def test_explicit_order_wins_over_account_word():
 def test_service_overview_without_model(monkeypatch):
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     route = asyncio.run(route_question(Question(query="아임히어에서 뭐 할 수 있어?")))
-    assert route.intent is None
+    assert route.intent == "GUIDE"
     assert route.message and "모의계좌" in route.message
 
 
@@ -57,8 +57,34 @@ def test_service_guide_returns_reviewed_content_without_order_route():
         Candidate(action="GUIDE", destination=None, guide_topic="ORDERS"),
         classify(question),
     )
-    assert route.intent is None
+    assert route.intent == "GUIDE"
     assert route.message and "패스키" in route.message and "미확정" in route.message
+
+
+@pytest.mark.parametrize(
+    ("query", "answer_word"),
+    [
+        ("주식에 대해 알려줘", "지분"),
+        ("시장가·지정가", "체결 가격"),
+        ("배당이 뭐야", "주주"),
+        ("ETF가 뭐야", "거래소"),
+        ("차트 듣기", "소리"),
+        ("모의주문 하는 법", "패스키"),
+    ],
+)
+def test_educational_questions_answer_without_symbol_or_model(monkeypatch, query, answer_word):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    route = asyncio.run(route_question(Question(query=query)))
+    assert route.intent == "GUIDE"
+    assert route.symbol is None and route.destination is None
+    assert route.message and answer_word in route.message
+
+
+def test_quote_without_symbol_only_asks_for_missing_field(monkeypatch):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    route = asyncio.run(route_question(Question(query="현재가 알려줘")))
+    assert route.intent is None
+    assert route.message and "종목 이름" in route.message
 
 
 def test_navigation_http_contract_without_model_or_market(monkeypatch):

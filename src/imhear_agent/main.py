@@ -37,7 +37,7 @@ def verify_token(agent_token: Annotated[str | None, Header()] = None) -> None:
 @app.post("/internal/v1/questions", dependencies=[Depends(verify_token)])
 async def submit_question(question: Question) -> QuestionResult:
     route = await route_question(question)
-    if route.intent in {None, "NAVIGATE"}:
+    if route.intent in {None, "NAVIGATE", "GUIDE"}:
         return QuestionResult(route=route)
     if route.intent in {"ORDER_DRAFT", "ANALYZED_DRAFT", "NEWS"}:
         return QuestionResult(

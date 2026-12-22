@@ -29,7 +29,7 @@ async def answer_question(
     route: Route | None = None,
 ) -> QuestionResult:
     route = route or classify(question)
-    if route.symbol is None or route.intent in {None, "NAVIGATE"}:
+    if route.symbol is None or route.intent in {None, "NAVIGATE", "GUIDE"}:
         return QuestionResult(route=route)
     if route.intent in {"ORDER_DRAFT", "ANALYZED_DRAFT"}:
         return QuestionResult(

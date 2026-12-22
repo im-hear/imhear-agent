@@ -14,7 +14,7 @@ from imhear_agent.schemas.common import AgentRequest, Contract, Symbol
 from .market.evidence import Horizon
 
 Intent = Literal[
-    "MARKET", "NEWS", "ANALYSIS", "DECISION", "ORDER_DRAFT", "ANALYZED_DRAFT", "NAVIGATE"
+    "MARKET", "NEWS", "ANALYSIS", "DECISION", "ORDER_DRAFT", "ANALYZED_DRAFT", "NAVIGATE", "GUIDE"
 ]
 Destination = Literal[
     "HOME",
