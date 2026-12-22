@@ -1,0 +1,118 @@
+{
+  "analyses": {
+    "context": {
+      "runId": "mock-38",
+      "contextVersion": "v38",
+      "symbol": "005930",
+      "request": {
+        "query": "분석 후 매수 판단이면 이 종목 1주 시장가 모의 매수 초안을 만들어 줘."
+      },
+      "intent": "ANALYZED_DRAFT",
+      "cutoffAt": "2026-12-10T11:00:00+09:00",
+      "quote": {
+        "quoteSnapshotId": "quote-1",
+        "symbol": "005930",
+        "dataset": "replay-example",
+        "source": "fixture",
+        "price": "75000",
+        "currency": "KRW",
+        "asOf": "2026-12-10T10:59:00+09:00",
+        "receivedAt": "2026-12-10T10:59:01+09:00",
+        "status": "fresh"
+      }
+    },
+    "market": {
+      "runId": "mock-38",
+      "contextVersion": "v38",
+      "symbol": "005930",
+      "status": "SUCCESS",
+      "result": {
+        "facts": [
+          {
+            "name": "price",
+            "value": "75000",
+            "unit": "KRW",
+            "source": "fixture",
+            "sourceRef": "quote-1",
+            "asOf": "2026-12-10T10:59:00+09:00"
+          }
+        ],
+        "interpretation": "모의 입력의 기준 가격을 확인했습니다.",
+        "risks": [
+          "단일 가격 관측"
+        ],
+        "uncertainties": [
+          "기간별 변화는 확인할 수 없습니다."
+        ]
+      }
+    },
+    "news": {
+      "runId": "mock-38",
+      "contextVersion": "v38",
+      "symbol": "005930",
+      "status": "SUCCESS",
+      "result": {
+        "claims": [
+          {
+            "claim": "예시 공시에 설명회 일정이 있습니다.",
+            "evidence": [
+              {
+                "documentId": "doc-1",
+                "version": "1",
+                "source": "fixture",
+                "url": "https://example.org/disclosure/1",
+                "publishedAt": "2026-12-10T09:00:00+09:00",
+                "collectedAt": "2026-12-10T09:02:00+09:00"
+              }
+            ]
+          }
+        ],
+        "risks": [],
+        "uncertainties": []
+      }
+    },
+    "account": {
+      "accountSnapshotId": "mock-snapshot",
+      "symbol": "005930",
+      "asOf": "2026-12-10T10:59:30+09:00",
+      "currency": "KRW",
+      "orderableAmount": "100000",
+      "heldQuantity": 0
+    }
+  },
+  "terms": {
+    "side": "BUY",
+    "quantity": 1,
+    "orderType": "MARKET"
+  },
+  "decision": {
+    "runId": "mock-38",
+    "contextVersion": "v38",
+    "symbol": "005930",
+    "cutoffAt": "2026-12-10T11:00:00+09:00",
+    "status": "SUCCESS",
+    "result": {
+      "decision": "BUY",
+      "reasonSummary": "인계 검증용 고정 응답입니다.",
+      "risks": [
+        "단일 가격 관측"
+      ],
+      "evidenceRefs": [
+        "quote-1",
+        "doc-1@1"
+      ]
+    }
+  },
+  "tradingResponse": {
+    "runId": "mock-38",
+    "contextVersion": "v38",
+    "symbol": "005930",
+    "status": "SUCCESS",
+    "result": {
+      "draftId": "mock-38-draft",
+      "side": "BUY",
+      "quantity": 1,
+      "orderType": "MARKET"
+    }
+  }
+}
