@@ -85,3 +85,7 @@ class ToolInputError(ToolExecutionError):
 
 class ToolOutputError(ToolExecutionError):
     """The upstream response failed adapter-level validation."""
+
+
+class ToolAccessDenied(ToolExecutionError):
+    """Definitive denial before any write, never an uncertain upstream outcome."""

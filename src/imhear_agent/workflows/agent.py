@@ -22,7 +22,7 @@ from imhear_agent.schemas import (
     TradingResponse,
 )
 from imhear_agent.schemas.common import AgentRole as AgentRole
-from imhear_agent.tools.executor import ToolCallError
+from imhear_agent.tools.executor import ScopedToolExecutor, ToolCallError
 
 
 class ToolExecutor(Protocol):
@@ -60,7 +60,15 @@ class Agent[Input: (AgentContext, DecisionRequest, TradingRequest), Output: Agen
         # Without a valid scope we cannot safely construct a correlated error.
         validated = self.input_type.model_validate(request)
         context = validated if isinstance(validated, AgentContext) else validated.context
-        if self.tools.role != self.role or self.tools.run_id != context.run_id:
+        if (
+            self.tools.role != self.role
+            or self.tools.run_id != context.run_id
+            or (
+                isinstance(self.tools, ScopedToolExecutor)
+                and self.tools.registry.trading_request is not None
+                and self.tools.registry.trading_request != validated
+            )
+        ):
             return self._failure(
                 context, "TOOL_SCOPE_MISMATCH", "도구 실행 범위가 다릅니다.", blocked=True
             )
