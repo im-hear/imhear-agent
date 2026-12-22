@@ -6,11 +6,13 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from imhear_agent.clients.drafts import draft_body, parse_draft
 from imhear_agent.schemas import (
     AgentContext,
     AgentRequest,
     DecisionRequest,
     DecisionResponse,
+    Draft,
     MarketResponse,
     NewsResponse,
     TradingRequest,
@@ -181,8 +183,106 @@ def test_no_epoch_timestamp(handoff):
 def test_draft_has_no_execution_fields(results):
     response = results["tradingResponse"]
     del response["message"]
-    response.update(status="SUCCESS", result={"draftId": "draft-1", "side": "BUY", "quantity": 1})
+    response.update(
+        status="SUCCESS",
+        result={"draftId": "draft-1", "side": "BUY", "quantity": 1, "orderType": "MARKET"},
+    )
     assert TradingResponse.model_validate(response).result.draft_id == "draft-1"
     response["result"]["approved"] = True
     with pytest.raises(ValidationError):
         TradingResponse.model_validate(response)
+
+
+@pytest.mark.parametrize(
+    "value", ["0", "-1", "1.5", "01", " 1", "1 ", "1e3", "１", "1000000000000", 1, True]
+)
+def test_limit_price_is_canonical_won(results, value):
+    with pytest.raises(ValidationError):
+        TradingRequest.model_validate(
+            {**results["tradingRequest"], "orderType": "LIMIT", "limitPrice": value}
+        )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"quantity": 10**12},
+        {"side": "HOLD"},
+        {"orderType": "STOP"},
+        {"orderType": "MARKET", "limitPrice": "70000"},
+        {"accountId": "private"},
+        {"accessToken": "secret"},
+    ],
+)
+def test_invalid_order_terms(results, change):
+    with pytest.raises(ValidationError):
+        TradingRequest.model_validate({**results["tradingRequest"], **change})
+
+
+@pytest.mark.parametrize(
+    "terms",
+    [
+        {},
+        {"orderType": "LIMIT"},
+        {"orderType": "MARKET", "limitPrice": "1"},
+        {"orderType": "LIMIT", "limitPrice": "0"},
+    ],
+)
+def test_draft_requires_complete_terms(terms):
+    with pytest.raises(ValidationError):
+        Draft.model_validate({"draftId": "d", "side": "BUY", "quantity": 1, **terms})
+
+
+def test_legacy_request_and_scoped_decision(results):
+    raw = results["tradingRequest"]
+    raw.pop("orderType", None)
+    raw.pop("limitPrice", None)
+    raw["quantity"] = 1
+    assert TradingRequest.model_validate(raw).input_prompt()
+    with pytest.raises(ValueError):
+        draft_body(TradingRequest.model_validate(raw))
+    decision = results["decision"]
+    decision.update(runId=raw["context"]["runId"], contextVersion=raw["context"]["contextVersion"])
+    raw.update(decision=decision)
+    request = TradingRequest.model_validate(raw)
+    assert request.decision == DecisionResponse.model_validate(decision)
+    assert request.order_type is None and request.input_prompt()
+
+
+@pytest.mark.parametrize(
+    "terms", [{"orderType": "MARKET"}, {"orderType": "LIMIT", "limitPrice": "999999999999"}]
+)
+def test_spring_draft_projection(results, terms):
+    request = TradingRequest.model_validate(
+        {**results["tradingRequest"], "quantity": 999999999999, "side": "SELL", **terms}
+    )
+    assert request.input_prompt() is None
+    body = draft_body(request)
+    assert body == {"symbol": "005930", "quantity": "999999999999", "side": "SELL", **terms}
+    data = {
+        **body,
+        "version": 1,
+        "status": "DRAFT",
+        "draftId": "draft-1",
+        "accountId": "private",
+        "estimatedAmount": "100",
+    }
+    draft = parse_draft(request, data)
+    assert draft.model_dump(exclude_none=True) == {
+        "draftId": "draft-1",
+        "side": "SELL",
+        "quantity": 999999999999,
+        **terms,
+    }
+    for change in (
+        {"draftId": ""},
+        {"status": "EXECUTED"},
+        {"version": True},
+        {"symbol": "000000"},
+        {"side": "BUY"},
+        {"quantity": 999999999999},
+        {"orderType": "STOP"},
+        {"limitPrice": "3"},
+    ):
+        with pytest.raises(ValueError):
+            parse_draft(request, {**data, **change})

@@ -1,6 +1,6 @@
 # Agent 공통 입출력 계약
 
-[#15](https://github.com/im-hear/imhear-agent/issues/15)에서 정의한 Python 내부 계약이다. FastAPI 경로와 모델 호출은 아직 없다. 정주연이 공통 계약과 분석 결과를 제공한다. Decision·Trading 입출력은 이종혁과 검토할 초안이다.
+[#15](https://github.com/im-hear/imhear-agent/issues/15)에서 정의한 Python 내부 계약이다. FastAPI 경로와 모델 호출은 아직 없다. 정주연이 공통 계약과 분석 결과를 제공한다. 모의주문 조건은 [#36](https://github.com/im-hear/imhear-agent/issues/36)에서 Spring v1 초안 계약에 맞췄다.
 
 ## 예시 실행
 
@@ -58,8 +58,40 @@ error에는 대문자 코드 code, 공개 가능한 설명 detail, 재시도 가
 ## Decision·Trading 연동 검토 항목
 
 - account는 판단·초안 입력에서만 선택적으로 제공한다. Spring이 허용한 해당 종목의 주문 가능 원화 금액(0 이상 십진 문자열)과 보유 수량(0 이상 정수), 기준 시각, 스냅샷 ID만 사용한다. 미제공은 잔고 0을 뜻하지 않는다. 권한 거부는 BLOCKED로 전달한다. 계좌 원문이나 전체 요청을 로그·프롬프트에 넣지 않는다.
-- 직접 요청이면 decision을 생략할 수 있다. side(BUY/SELL)와 quantity(1 이상 정수)는 누락을 허용해 NEEDS_INPUT을 지원한다. 수량 상한과 금액 반올림은 Spring 정책을 따른다. 예산 기반 입력과 상태별 인계 조건은 담당자 검토 대상이다.
-- 판단 결과는 BUY, SELL, HOLD 중 하나다. Trading 성공 결과는 draftId, side, quantity로 구성한다. 스키마 통과가 초안 생성 허가는 아니다. 실제 주문 의도·권한·신선도·근거 확인은 실행 단계에서 수행하고 최종 승인과 전송은 Spring에서만 처리한다.
+- 직접 요청은 decision을 생략할 수 있다. 분석을 거치면 decision의 runId, contextVersion, symbol이 현재 실행과 일치해야 한다. BUY, SELL, HOLD 판단으로 주문 의도나 조건을 채우지 않는다.
+
+### 모의주문 입력 및 결과 (#36)
+
+| 필드 | TradingRequest / Draft | Spring 초안 본문 |
+| --- | --- | --- |
+| symbol | 요청의 context와 응답의 최상위 symbol | 6자리 문자열 |
+| side | BUY 또는 SELL | 동일 |
+| quantity | 1~999999999999 정수. 문자열, 실수, bool 거부 | 십진 문자열 |
+| orderType | LIMIT 또는 MARKET | 동일 |
+| limitPrice | 지정가만 1~12자리 양의 원화 정수 문자열. 공백, 부호, 선행 0, 소수점 금지 | 시장가 요청에서는 생략 |
+
+1. 잘못된 값이나 시장가와 지정 가격의 동시 입력은 Pydantic 검증에서 거부한다.
+2. 누락 또는 null은 미확정으로 둔다. 기존 요청에 주문 유형이 없어도 읽을 수 있다. 가격만으로 유형을 추론하지 않는다.
+3. Trading 구현은 LLM과 Tool을 호출하기 전에 `request.input_prompt()`를 확인한다. 질문이 있으면 같은 실행 범위의 `NEEDS_INPUT`과 해당 메시지를 반환한다. 방향, 수량, 유형, 지정가 순으로 필요한 조건을 묻는다.
+4. [변환 함수](../src/imhear_agent/clients/drafts.py)의 `draft_body`는 미완성 요청을 거부한다. 계좌 소유권, 사용자 의도, 승인 여부를 검사하는 함수가 아니다. 계좌 경로, 인증, 멱등 키는 호출 측에서 별도로 관리한다.
+5. `parse_draft`는 Spring v1의 DRAFT 상태와 요청 종목·방향·유형·가격·수량이 일치할 때만 draftId와 주문 조건을 반환한다. 계좌 식별자, 추정 금액, 인증 정보는 결과에 넣지 않는다. 불일치 시 결과를 확정하거나 초안을 자동 재요청하지 않는다.
+
+기존 성공 결과 소비자는 `orderType`과 지정가의 `limitPrice`를 함께 지원해야 한다. 주문 유형이 없는 이전 성공 결과는 재사용하지 않는다. TradingResponse의 SUCCESS는 초안 생성만 의미하며 승인 및 전송은 Spring에서만 처리한다.
+
+```python
+import json
+from pathlib import Path
+from imhear_agent.clients.drafts import draft_body, parse_draft
+from imhear_agent.schemas import TradingRequest
+
+raw = json.loads(Path("docs/examples/agent-results.json").read_text())["tradingRequest"]
+assert TradingRequest.model_validate(raw).input_prompt() == "몇 주를 원하시나요?"
+request = TradingRequest.model_validate({**raw, "quantity": 2})
+body = draft_body(request)
+assert body == {"symbol": "005930", "side": "BUY", "orderType": "MARKET", "quantity": "2"}
+draft = parse_draft(request, {**body, "version": 1, "status": "DRAFT", "draftId": "mock-1"})
+assert draft.quantity == 2 and draft.limit_price is None
+```
 
 ## 검증
 

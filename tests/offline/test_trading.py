@@ -28,10 +28,8 @@ class SampleTrading(TradingAgent):
                     code="ACCOUNT_DENIED", detail="모의 계좌 접근 거부", retryable=False
                 ),
             )
-        if request.quantity is None or request.side is None:
-            return TradingResponse(
-                **scope, status="NEEDS_INPUT", message="방향과 수량을 확인하세요."
-            )
+        if prompt := request.input_prompt():
+            return TradingResponse(**scope, status="NEEDS_INPUT", message=prompt)
 
         definitions = self.tools.registry.definitions(self.role)
         reply = await self.llm.generate(
@@ -45,7 +43,9 @@ class SampleTrading(TradingAgent):
         assert AccountResult.model_validate(checked).account == request.account
         raw = await self.tools.execute(
             name=ToolName.CREATE_DRAFT,
-            arguments={"side": request.side, "quantity": request.quantity},
+            arguments=request.model_dump(
+                include={"side", "quantity", "order_type", "limit_price"}, exclude_none=True
+            ),
         )
         return TradingResponse(
             **scope, status="SUCCESS", result=DraftResult.model_validate(raw).draft
@@ -56,11 +56,24 @@ def handler(tools, name):
     return tools.registry.get(name, role=tools.role).handler
 
 
-def test_draft(trading_request, mock_llm, tool_executor):
+@pytest.mark.parametrize(
+    ("trading_request", "terms"),
+    [
+        ("ready", {"orderType": "MARKET"}),
+        ("limit", {"orderType": "LIMIT", "limitPrice": "35000"}),
+    ],
+    indirect=["trading_request"],
+)
+def test_draft(trading_request, terms, mock_llm, tool_executor):
     agent = SampleTrading(llm=mock_llm, tools=tool_executor)
     response = asyncio.run(agent.run(trading_request))
     assert response.status == "SUCCESS"
-    assert response.result.model_dump() == {"draftId": "mock-draft", "quantity": 2, "side": "BUY"}
+    assert response.result.model_dump(exclude_none=True) == {
+        "draftId": "mock-draft",
+        "quantity": 2,
+        "side": "BUY",
+        **terms,
+    }
     (record,) = mock_llm.calls
     assert [t.name for t in record.request.tools] == ["check_order"]
     handler(tool_executor, "check_order").assert_awaited_once()
@@ -69,13 +82,21 @@ def test_draft(trading_request, mock_llm, tool_executor):
 
 @pytest.mark.parametrize(
     ("trading_request", "status"),
-    [("denied", "BLOCKED"), ("missing_side", "NEEDS_INPUT"), ("missing_quantity", "NEEDS_INPUT")],
+    [
+        ("denied", "BLOCKED"),
+        ("missing_side", "NEEDS_INPUT"),
+        ("missing_quantity", "NEEDS_INPUT"),
+        ("missing_type", "NEEDS_INPUT"),
+        ("missing_price", "NEEDS_INPUT"),
+    ],
     indirect=["trading_request"],
 )
 def test_no_side_effects(trading_request, status, mock_llm, tool_executor):
     agent = SampleTrading(llm=mock_llm, tools=tool_executor)
     response = asyncio.run(agent.run(trading_request))
     assert response.status == status
+    if status == "NEEDS_INPUT":
+        assert response.message == trading_request.input_prompt()
     assert not mock_llm.calls
     handler(tool_executor, "check_order").assert_not_awaited()
     handler(tool_executor, "create_draft").assert_not_awaited()

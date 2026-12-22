@@ -74,14 +74,15 @@ def test_my_trading(trading_request, mock_llm, tool_executor):
 
 | 입력 또는 실패 주입 | 예상 결과 | 초안 호출 수 |
 | --- | --- | --- |
-| ready | 모의 주문 가능 금액 조회 후 SUCCESS, mock-draft 반환 | 1 |
+| ready | 시장가 2주 모의 초안 SUCCESS | 1 |
+| limit | 지정가 35000원 2주 모의 초안 SUCCESS | 1 |
 | denied | BLOCKED, ACCOUNT_DENIED | 0 |
-| missing_side / missing_quantity | NEEDS_INPUT | 0 |
+| missing_side / missing_quantity / missing_type / missing_price | NEEDS_INPUT, LLM과 Tool 호출 없음 | 0 |
 | `trading_tools(trading_request, fail=ToolName.CHECK_ORDER)` | FAILED, TOOL_FAILED | 0 |
 | `trading_tools(trading_request, fail=ToolName.CREATE_DRAFT)` | FAILED, DRAFT_OUTCOME_UNKNOWN | 1 |
 
 이 예제에서는 접근 거부를 계좌 정보가 없는 요청으로 표현한다. 실제 서버 인가 정책은 Spring 연동 시 검증한다.
-금액 조회와 초안 응답 구조도 테스트 전용이다. 주문 가능 금액을 계산하거나 승인·체결하지 않는다.
+금액 조회는 테스트 전용이며 초안은 합성 Spring v1 응답으로 [주문 조건 매핑](agent-schemas.md)을 검증한다. 주문 가능 금액을 계산하거나 승인·체결하지 않는다.
 초안 응답 실패 시 재시도하지 않는다. 상세 처리는 [Tool Harness](tool-harness.md)를 참고한다.
 
 ## 검증 범위

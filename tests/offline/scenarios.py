@@ -74,12 +74,23 @@ def trading(case: str = "ready") -> TradingRequest:
     data["account"]["heldQuantity"] = 3
     if case != "missing_quantity":
         data["quantity"] = 2
-        data["context"]["request"]["query"] = "이 종목 모의 매수 2주 초안을 만들어 줘."
+        data["context"]["request"]["query"] = "이 종목 시장가 모의 매수 2주 초안을 만들어 줘."
     if case == "denied":
         data.pop("account")
     elif case == "missing_side":
         data.pop("side")
-        data["context"]["request"]["query"] = "이 종목 2주 초안을 만들어 줘."
+        data["context"]["request"]["query"] = "이 종목 시장가 2주 초안을 만들어 줘."
+    elif case == "missing_type":
+        data.pop("orderType")
+        data["context"]["request"]["query"] = "이 종목 모의 매수 2주 초안을 만들어 줘."
+    elif case in {"limit", "missing_price"}:
+        data["orderType"] = "LIMIT"
+        data["context"]["request"]["query"] = "이 종목 지정가 모의 매수 2주 초안을 만들어 줘."
+        if case == "limit":
+            data["limitPrice"] = "35000"
+            data["context"]["request"]["query"] = (
+                "이 종목 35000원에 모의 매수 2주 초안을 만들어 줘."
+            )
     elif case not in {"ready", "missing_quantity"}:
         raise ValueError(f"Unknown trading scenario: {case}")
     return TradingRequest.model_validate(data)
