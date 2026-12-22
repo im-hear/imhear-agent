@@ -65,7 +65,10 @@ flowchart LR
   N -->|news| J
   C --> J
   J --> D[DecisionRequest]
-  D --> A[DecisionAgent.run]
+  D -->|DECISION 또는 ANALYZED_DRAFT| A[DecisionAgent.run]
+  A -->|ANALYZED_DRAFT| H[handoff_to_trading]
+  H --> T
+  U[ORDER_DRAFT 직접 요청] --> T
   T[TradingRequest] --> B[TradingAgent.run]
 ```
 
@@ -77,7 +80,7 @@ request = merge_analyses(ctx, market=market, news=news)
 ```
 
 - `merge_analyses`는 `imhear_agent.workflows.agent`에서 가져온다. 역할이 잘못되면 TypeError, 실행 ID·버전·종목·시점·현재가 근거가 맞지 않으면 ValidationError가 발생한다.
-- 한쪽 실패를 다른 쪽 성공으로 덮지 않는다. 두 응답의 상태를 각각 보존한다. 병합 성공만으로 판단이나 초안 생성을 진행할 수 없다. 후속 워크플로우에서 근거와 사용자 의도, 권한을 확인한다.
+- 한쪽 실패를 다른 쪽 성공으로 덮지 않는다. 두 응답의 상태를 각각 보존한다. 병합 성공만으로 판단이나 초안 생성을 진행할 수 없다. 아래 인계 검증을 거치며 서버 인가는 별도로 확인한다.
 - Decision과 Trading은 자신의 결과만 반환한다. 직접 초안 요청은 분석 결과 없이도 입력할 수 있다. 승인·전송은 Spring이 담당한다.
 
 ## 예외와 중지
@@ -124,3 +127,58 @@ uv run --frozen python benchmarks/agent_execution.py
 | 10건 | 3,600 B | 10 | 723.2~725.2 | 31.2~31.5 | 629.9~630.1 | 752.8~755.9 |
 
 측정한 12,000건 모두 원본과 일치했다. 두 입력 크기 모두 동시 요청이 늘면서 병렬 실행 구간의 p95가 증가했다. 근거 1건·동시 요청 10개 조건에서는 전체 p95의 회차 간 차이가 커서 단일 수치로 비교하기 어렵다. 이 측정은 실행과 병합 과정 전체를 포함하며 재검증 설정만의 비용을 분리하지 않았다. 운영 지연 예산은 미정이다. 실서비스 지연이나 성능 회귀 여부는 같은 조건의 비교 자료와 실제 연동 측정이 필요하다.
+
+## 인계 계약 (#38)
+
+정주연은 Market·News와 공통 인계 검증, 이종혁은 모의투자 판단(Decision)과 초안 요청(Trading)을 맡는 분담안이다. Decision의 담당은 팀 리뷰에서 확인한다. 실제 판단 전략, Router, 재개 저장소, Spring HTTP 연동은 이 계약의 범위 밖이다.
+
+| 서버가 확인한 intent | 호출 순서와 종료 지점 |
+| --- | --- |
+| MARKET / NEWS | 요청한 분석 하나를 반환한다. |
+| ANALYSIS | Market과 News 각각의 결과와 실패 상태를 표시하고 끝낸다. |
+| DECISION | 두 분석을 merge_analyses로 합쳐 판단 결과와 위험 요인을 반환한다. 초안은 만들지 않는다. |
+| ORDER_DRAFT | 사용자가 명시한 직접 초안이다. 판단과 분석을 첨부하지 않는다. |
+| ANALYZED_DRAFT | 분석 후 특정 조건으로 초안까지 요청한 경우다. 분석 → 판단 → 사용자 조건과 대조 → 초안 순으로 진행한다. |
+
+intent는 서버가 사용자 요청에서 확정한다. 모델의 매매 방향이나 문서 내용을 주문 의도로 사용하지 않는다. 분석이 누락되거나 거절되었을 때 직접 요청으로 우회하지 않는다.
+호출자는 공개 `run`을 사용한다. `handoff_to_trading`은 요청을 조립하고, `trading_stop`은 실행 전 중단할 응답 또는 None을 반환한다. TradingAgent.run과 draft_key를 받는 TradingScope 양쪽에서 검사한다. 통과해도 [계좌 인가와 요청별 키](tool-harness.md)는 따로 필요하다.
+
+- Market은 기준 시각까지 확인한 수치·단위·출처·sourceRef와 해석, 위험, 불확실성을 전달한다. 현재가는 Context의 시세와 일치해야 한다.
+- News는 주장별 documentId, version, 출처, URL, 공개·수집 시각과 위험, 불확실성을 보존한다. 두 분석 모두 SUCCESS이고 서버 시세 상태가 fresh일 때 판단한다. 시세 유효 시간은 Spring 정책을 따른다. 직접 초안은 시세를 생략할 수 있으나 첨부한 시세가 최신이 아니면 중단한다.
+- Decision은 방향, 요약, risks, evidenceRefs를 반환한다. 각 참조는 원본 sourceRef 또는 documentId@version 중 하나여야 한다. 실행기가 cutoffAt을 부여한다. Trading에는 판단과 두 분석 원본을 함께 넘긴다. 위험과 불확실성을 사용자에게 전달하고 원본 계좌 정보를 모델에 보내지 않는다.
+- Trading은 HOLD 또는 사용자 방향과 다른 판단을 차단한다. 수량·유형·방향·지정 가격은 사용자 입력만 사용한다. 성공은 모의주문 초안 생성까지다. 승인·패스키 재인증·전송은 Spring이 맡는다.
+
+### 중단 및 재개
+
+| 상태 | 후속 처리 |
+| --- | --- |
+| STOPPED | 후속 호출을 취소하고 전송 여부를 먼저 대조한다. |
+| BLOCKED | 권한 또는 의도·방향을 재확인한다. 자동 재호출하지 않는다. |
+| FAILED | 실패한 단계의 원본 오류를 서버에서 확인한다. 결과 불명 초안은 다시 생성하지 않는다. |
+| NEEDS_INPUT | 미확정 조건을 질문한다. 답변 전에는 초안 Tool을 호출하지 않는다. |
+| NO_DATA | 자료 없음으로 안내한다. 빈 자료를 수치 0이나 중립 판단으로 치환하지 않는다. |
+| INSUFFICIENT_EVIDENCE / PARTIAL | 확인된 분석만 표시한다. PARTIAL은 다음 단계에서 INSUFFICIENT_EVIDENCE로 처리한다. |
+
+여러 상태가 겹치면 표 순서로 중단하며 원본 두 응답은 유지한다. 서버는 대기 중인 runId, contextVersion, symbol, cutoffAt, 요청 의도, 확인된 주문 조건과 누락 항목, 계좌 스냅샷 참조 및 초안 처리 여부를 보관한다. 추가 입력은 원래 사용자와 대기 버전에 연결한다. 입력·시세·계좌·기준 시점이 달라지면 새 버전으로 재검증하며 이전 판단의 버전이나 시각을 덮어쓰지 않는다. 새 분석이 필요하면 다시 수행한다. 이미 전송된 초안은 동일 의도의 멱등 키로 결과부터 확인한다.
+
+### 합성 데이터로 인계 확인
+
+[분석 기반 요청·응답](examples/analyzed-draft.json)의 fresh는 테스트용 상태이며 실제 시세가 아니다. [직접 요청 예제](examples/agent-results.json)는 수량이 없어 추가 입력을 요청한다.
+
+```python
+import json
+from pathlib import Path
+
+from imhear_agent.schemas import DecisionRequest, DecisionResponse, TradingRequest
+from imhear_agent.schemas.handoff import trading_stop
+from imhear_agent.workflows.agent import handoff_to_trading
+
+data = json.loads(Path("docs/examples/analyzed-draft.json").read_text())
+joined = DecisionRequest.model_validate(data["analyses"])
+order = TradingRequest(context=joined.context, account=joined.account, **data["terms"])
+decision = DecisionResponse.model_validate(data["decision"])
+request = handoff_to_trading(order, analyses=joined, decision=decision)
+assert trading_stop(request) is None
+```
+
+[통합 테스트](../tests/offline/test_handoff.py)는 외부 호출 없이 같은 인계를 실행한다.

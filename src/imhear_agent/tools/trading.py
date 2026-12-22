@@ -11,6 +11,7 @@ from pydantic import Field, model_validator
 from imhear_agent.clients.drafts import draft_body, parse_draft
 from imhear_agent.schemas import Draft, TradingRequest
 from imhear_agent.schemas.common import AgentRole, Timestamp
+from imhear_agent.schemas.handoff import trading_stop
 from imhear_agent.schemas.trading import Quantity, Side, Won
 
 from .contracts import (
@@ -59,9 +60,7 @@ class TradingScope:
         ):
             raise ValueError("Invalid order reference")
         if self.draft_key is not None and (
-            not isinstance(self.draft_key, UUID)
-            or request.context.intent != "ORDER_DRAFT"
-            or request.input_prompt() is not None
+            not isinstance(self.draft_key, UUID) or trading_stop(request) is not None
         ):
             raise ValueError("Draft requires an explicit, complete request")
         object.__setattr__(self, "request", request)

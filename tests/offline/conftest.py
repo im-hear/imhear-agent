@@ -55,6 +55,15 @@ def decision_request():
 
 
 @pytest.fixture
+def judgment_request(decision_request):
+    data = decision_request.model_dump()
+    data["context"]["intent"] = "DECISION"
+    data["context"]["request"]["query"] = "분석 자료로 모의투자 판단을 설명해 줘."
+    data["context"]["quote"]["status"] = "fresh"
+    return type(decision_request).model_validate(data)
+
+
+@pytest.fixture
 def agent_context(decision_request):
     return decision_request.context
 
