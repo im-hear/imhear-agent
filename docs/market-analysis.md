@@ -65,3 +65,9 @@ RUN_MARKET_LLM=1 uv run --frozen --env-file .env pytest -qs tests/live_market.py
 
 로컬 Spring 컨트롤러·서비스에 합성 저장소와 고정 시각을 주입해 GMS와 연동했다. 최종 1회 1,311ms, 입력 399토큰, 출력 11토큰이다.
 운영 저장소와 실시간 수집, 반복 부하, 모델 품질 평가는 포함하지 않았다.
+
+## 질문 분류 (#50)
+
+기존 질문 분류기의 MARKET에서 단순 현재가는 QUOTE, 추세는 TREND로 구분한다.
+한 달·3개월·1년은 recent·quarter·year에 대응하고 기간 없는 추세는 recent로 처리한다.
+기존 6개 종목과 별칭을 지원하며 종목 충돌, 복수 기간, 지원하지 않는 기간에는 다시 묻는다.
