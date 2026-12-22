@@ -35,6 +35,7 @@ assert DecisionRequest.model_validate_json(request.model_dump_json()) == request
 - 서버가 부여하는 `runId`는 실행 식별자, `contextVersion`은 해당 실행의 분석 입력 버전이다. 분석 시점이나 스냅샷을 교체하면 새 버전을 사용한다. 분석 결과를 넘길 때 두 값과 종목이 모두 일치해야 한다. 사용자 인증과 소유권 검사는 서버 책임이며 이 ID들로 권한을 부여하지 않는다.
 - 시각은 UTC 또는 오프셋을 포함한 ISO 8601 문자열이다. `cutoffAt`과 같은 시각까지 허용한다. 이후의 시세 발생·수신, 계좌 조회 기준, 시장 수치, 문서 공개·수집 시각은 거부한다.
 - `quote`는 생략 또는 null이 가능하다. Spring의 eventId를 quoteSnapshotId로 매핑한다. price는 1~12자리 양의 원화 정수 문자열이다. fresh, stale, sample은 asOf가 필수다. unverified는 asOf가 null이고 receivedAt으로 대체하지 않는다. future는 분석에서 제외한다. 지연 판단은 Spring이 담당한다.
+- `previousCloseStatus`가 `AVAILABLE`이면 전일 종가·기준일과 등락금액·등락률·방향이 모두 필요하다. 이전 응답에서 상태가 생략된 경우도 허용하며 등락값은 null로 유지한다. [시세 계약](spring-quote.md)을 참고한다.
 - 시장 facts는 1개 이상이며 값은 정확한 십진 문자열로 보존한다. 계산 시 Decimal을 사용한다. 현재가는 이름 `price`로만 표현하고 DecisionRequest에서 원본 값·단위·출처·참조 ID·시각을 대조한다. 다른 지표의 산식과 근거는 제공자가 검증한다.
 - 뉴스 claims마다 최소 한 건의 원문을 연결한다. 원문 URL은 HTTP(S) 형식만 검증한다. 검색 결과와의 일치 여부와 허용 도메인은 검색 계층에서 확인한다. 판단의 evidenceRefs에는 시장 sourceRef 또는 `documentId@version`을 넣고 실제 인용 검증은 결과를 소비할 때 수행한다.
 
