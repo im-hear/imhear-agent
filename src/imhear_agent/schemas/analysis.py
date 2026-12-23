@@ -1,10 +1,11 @@
 """Evidence travels with each fact or claim."""
 
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Self
 
-from pydantic import Field, HttpUrl
+from pydantic import Field, HttpUrl, model_validator
 
-from .common import AgentResponse, Contract, Text, Timestamp
+from .common import KST, AgentResponse, Contract, Text, Timestamp
 from .context import AgentContext
 
 
@@ -44,8 +45,17 @@ class DocumentEvidence(Contract):
     version: Text
     source: Text
     url: HttpUrl
-    published_at: Timestamp
+    published_at: Timestamp | None
     collected_at: Timestamp
+    published_date: date | None = None
+    license: Text | None = None
+    ordinal: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def check_publication(self) -> Self:
+        if not self.published_at and not self.published_date:
+            raise ValueError("Missing publication date")
+        return self
 
 
 class NewsClaim(Contract):
@@ -60,7 +70,11 @@ class NewsAnalysis(Contract):
 
     def check_context(self, context: AgentContext) -> None:
         if any(
-            max(ref.published_at, ref.collected_at) > context.cutoff_at
+            ref.collected_at > context.cutoff_at
+            or (ref.published_at and ref.published_at > context.cutoff_at)
+            or (
+                ref.published_date and ref.published_date > context.cutoff_at.astimezone(KST).date()
+            )
             for claim in self.claims
             for ref in claim.evidence
         ):

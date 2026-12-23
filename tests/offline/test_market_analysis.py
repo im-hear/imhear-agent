@@ -1,9 +1,11 @@
 import asyncio
 import json
+from contextlib import asynccontextmanager
 
 import httpx
 import pytest
 
+from imhear_agent import main
 from imhear_agent.clients.llm import LLMError, LLMErrorCode
 from imhear_agent.clients.market import MarketSettings, SpringMarketClient
 from imhear_agent.clients.mock import MockLLMClient
@@ -72,6 +74,67 @@ def run(context, quote, chart, llm):
     pinned, result = asyncio.run(execute())
     assert calls == (["quotes"] if context.quote is None else []) + ["charts"]
     return pinned, result
+
+
+def test_question_http_intent_dispatches_registered_market_tools(monkeypatch, quote, chart):
+    monkeypatch.setenv("AGENT_INTERNAL_TOKEN", "test-only-token")
+    monkeypatch.setenv("SPRING_MARKET_BASE_URL", "https://example.invalid")
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    llm = model(focus="PRICE")
+    calls = []
+
+    def respond(request):
+        assert request.method == "GET"
+        resource = request.url.path.split("/")[-2]
+        calls.append((resource, request.url.params.get("interval")))
+        if resource == "quotes":
+            return httpx.Response(200, json=quote)
+        assert resource == "charts"
+        return httpx.Response(200, json=chart | dict(request.url.params) | {"bars": []})
+
+    @asynccontextmanager
+    async def provider(_settings):
+        yield llm
+
+    monkeypatch.setattr(
+        main,
+        "SpringMarketClient",
+        lambda settings: SpringMarketClient(settings, transport=httpx.MockTransport(respond)),
+    )
+    monkeypatch.setattr(main, "ChatCompletionsClient", provider)
+
+    async def execute():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=main.app),
+            base_url="http://test",
+            headers={"Agent-Token": "test-only-token"},
+        ) as client:
+
+            async def submit(query):
+                response = await client.post("/internal/v1/questions", json={"query": query})
+                assert response.status_code == 200
+                return response.json()
+
+            response = await submit("삼성전자 현재가")
+            assert response["route"]["mode"] == "QUOTE"
+            assert response["market"]["status"] == "SUCCESS"
+            assert calls == [("quotes", None)]
+            assert not llm.calls
+
+            monkeypatch.setenv("LLM_API_KEY", "test-only-key")
+            response = await submit("삼성전자 3개월 주가 흐름")
+            assert response["route"]["mode"] == "TREND"
+            assert calls == [("quotes", None), ("quotes", None), ("charts", "WEEK")]
+
+            calls.clear()
+            model_calls = len(llm.calls)
+            response = await submit("삼성전자 지정가 70,000원 2주 매수")
+            assert response["route"]["intent"] == "ORDER_DRAFT"
+            assert response.get("run_id") is None
+            assert not calls
+            assert len(llm.calls) == model_calls
+
+    asyncio.run(execute())
 
 
 @pytest.mark.parametrize(
@@ -192,3 +255,58 @@ def test_invalid_quote_stops_before_chart(context, quote):
 
     _, response = asyncio.run(execute())
     assert response.status == "FAILED" and response.error.code == "INVALID_TOOL_OUTPUT"
+
+
+def test_period_reply(context, quote, chart):
+    from imhear_agent.workflows.market.reply import Horizon, summarize
+
+    pinned, result = run(context, quote, chart, model())
+    reply = summarize(pinned, result, Horizon.RECENT)
+    assert reply.as_of and reply.source_ref and "최근 30일" in reply.answer
+    assert "23.00%" in reply.answer
+    chart["bars"] = []
+    pinned, result = run(context, quote, chart, model(focus="DAILY"))
+    assert summarize(pinned, result, Horizon.RECENT).status == "INSUFFICIENT_EVIDENCE"
+
+
+def test_authenticated_market_http(monkeypatch, context, quote, chart):
+    from contextlib import nullcontext
+
+    from httpx import ASGITransport, AsyncClient
+
+    from imhear_agent import main
+
+    monkeypatch.setenv("AGENT_INTERNAL_TOKEN", "test-only")
+    monkeypatch.setenv("LLM_API_KEY", "test-only")
+    monkeypatch.setenv("SPRING_MARKET_BASE_URL", "https://example.invalid")
+    monkeypatch.setattr(main, "build_context", lambda *_: context)
+    calls = []
+
+    def respond(req):
+        calls.append(req.url.path)
+        return httpx.Response(200, json=quote if "quotes" in req.url.path else chart)
+
+    monkeypatch.setattr(
+        main,
+        "SpringMarketClient",
+        lambda settings: SpringMarketClient(settings, transport=httpx.MockTransport(respond)),
+    )
+    llm = model()
+    monkeypatch.setattr(main, "ChatCompletionsClient", lambda _: nullcontext(llm))
+
+    async def request():
+        async with AsyncClient(
+            transport=ASGITransport(app=main.app), base_url="https://app.invalid"
+        ) as http:
+            return await http.post(
+                "/internal/v1/market/analysis",
+                json={"symbol": "005930", "query": "삼성전자 최근 한 달 동안 주가 흐름은 어때?"},
+                headers={"Agent-Token": "test-only"},
+            )
+
+    response = asyncio.run(request())
+    data = response.json()
+    assert response.status_code == 200 and data["status"] == "SUCCESS"
+    assert data["sourceRef"].startswith("live-kiwoom-paper:005930:DAY:") and data["asOf"]
+    assert "최근 30일" in data["answer"] and "1.45%" in data["answer"]
+    assert len(llm.calls) == 1 and len(calls) == 2
