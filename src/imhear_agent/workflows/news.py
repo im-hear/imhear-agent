@@ -10,6 +10,7 @@ from imhear_agent.schemas.common import Contract
 from imhear_agent.tools.documents import Matches
 
 from .agent import NewsAgent
+from .filing_answers import explain
 
 # Describe mentions, not assertions about the issuer or the direction of its price.
 SIGNALS = (
@@ -18,7 +19,8 @@ SIGNALS = (
     ("계약 해지|계약 취소|공급 중단", "위험 요인 후보로 계약 변경이나 공급 중단"),
     ("공급계약 체결|신규 수주", "긍정 요인 후보로 신규 계약"),
     ("유상증자|전환사채", "지분 희석 가능성을 살펴볼 자금 조달"),
-    ("자기주식|자사주|배당", "자사주 또는 배당"),
+    ("자기주식|자사주", "자사주"),
+    ("배당", "배당"),
     ("태블릿|신제품|제품 출시", "제품 공개 또는 출시"),
     ("분기보고서|사업보고서|재무제표|영업실적", "정기 보고 또는 실적"),
     ("정정신고|기재정정", "공시 정정"),
@@ -59,6 +61,21 @@ def filters(query):
     return {"source": source, "days": days}
 
 
+def cited(hit, text, ordinal):
+    evidence = DocumentEvidence(
+        document_id=hit.document_id,
+        version=str(hit.revision),
+        source=hit.source,
+        url=hit.url,
+        license=hit.license,
+        ordinal=ordinal,
+        published_at=hit.published_at,
+        published_date=hit.published_date,
+        collected_at=hit.collected_at,
+    )
+    return NewsClaim(claim=text, evidence=(evidence,))
+
+
 class DocumentAgent(NewsAgent):
     async def _run(self, request: AgentContext) -> NewsResponse:
         scope = dict(
@@ -67,6 +84,17 @@ class DocumentAgent(NewsAgent):
         args = filters(request.request.query)
         raw = await self.tools.execute(name="search_documents", arguments=args)
         hits = Matches.model_validate(raw).hits
+        query = request.request.query
+        for hit in hits:
+            if fact := explain(hit, query):
+                text, ordinal = fact
+                return NewsResponse(
+                    **scope,
+                    status="SUCCESS",
+                    result=NewsAnalysis(
+                        claims=(cited(hit, text, ordinal),), risks=(), uncertainties=()
+                    ),
+                )
         options = []
         for hit in hits:
             labels = signals(hit.content)
@@ -113,21 +141,9 @@ class DocumentAgent(NewsAgent):
         claims = []
         for i in choices:
             hit, label = options[i]
-            evidence = DocumentEvidence(
-                document_id=hit.document_id,
-                version=str(hit.revision),
-                source=hit.source,
-                url=hit.url,
-                license=hit.license,
-                ordinal=hit.ordinal,
-                published_at=hit.published_at,
-                published_date=hit.published_date,
-                collected_at=hit.collected_at,
-            )
             claims.append(
-                NewsClaim(
-                    claim=f"{hit.published_date} 자료에서 {label} 관련 언급이 있어요.",
-                    evidence=(evidence,),
+                cited(
+                    hit, f"{hit.published_date} 자료에서 {label} 관련 언급이 있어요.", hit.ordinal
                 )
             )
         return NewsResponse(
