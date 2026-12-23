@@ -35,7 +35,7 @@ def filters(query):
     q = "".join(query.split())
     articles = "뉴스" in q or "기사" in q
     filings = "공시" in q
-    source = None if articles == filings else "opendart" if filings else "wikinews"
+    source = None if articles == filings else "opendart" if filings else "news"
     days = (
         1
         if "오늘" in q

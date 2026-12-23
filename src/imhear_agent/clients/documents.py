@@ -15,7 +15,14 @@ from imhear_agent.schemas.common import KST, Contract, Symbol, Text, Timestamp
 
 MODEL = "bge-m3:latest"
 DIGEST = "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"
-Source = Literal["wikinews", "opendart"]
+Source = Literal["wikinews", "opendart", "policy"]
+SourceFilter = Literal["wikinews", "opendart", "policy", "news"]
+
+
+def sources_for(source):
+    if source == "news":
+        return ["wikinews", "policy"]
+    return [source] if source else ["opendart", "wikinews", "policy"]
 
 
 class Hit(Contract):
@@ -45,6 +52,16 @@ class Hit(Contract):
                 or str(url) != f"https://dart.fss.or.kr/dsaf001/main.do?rcpNo={receipt}"
             ):
                 raise ValueError("Mismatched filing")
+        elif self.source == "policy":
+            number = str(url).removeprefix("https://www.korea.kr/news/policyNewsView.do?newsId=")
+            if (
+                len(number) != 9
+                or not number.isascii()
+                or not number.isdigit()
+                or self.document_id != f"policy:{number}:{self.symbol}"
+                or self.license != "KOGL-1 (대한민국 정책브리핑)"
+            ):
+                raise ValueError("Invalid policy news")
         elif (
             url.host not in {"en.wikinews.org", "ko.wikinews.org"}
             or not url.path.startswith("/wiki/")
@@ -59,7 +76,7 @@ class Search(Contract):
     symbol: Symbol
     cutoff: Timestamp
     days: int = Field(default=30, ge=1, le=366)
-    source: Source | None = None
+    source: SourceFilter | None = None
     limit: int = Field(default=4, ge=1, le=5)
 
 
@@ -118,7 +135,7 @@ async def search(request: Search) -> list[Hit]:
         vector=await embed(request.query),
         symbol=request.symbol,
         model=f"{MODEL}@{DIGEST}",
-        sources=[request.source] if request.source else ["opendart", "wikinews"],
+        sources=sources_for(request.source),
         start=end - timedelta(days=request.days - 1),
         end=end,
         cutoff=request.cutoff,
