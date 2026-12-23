@@ -102,6 +102,8 @@ async def route_question(question: Question) -> Route:
         return Route(intent="GUIDE", message=GUIDES["ORDERS"])
     if topic := education_topic(text):
         return Route(intent="GUIDE", message=EXPLANATIONS[topic])
+    if original.intent is None and re.search("뉴스|기사|공시", text):
+        return original
     if contextual := contextual_route(question, original):
         return contextual
     if original.intent is None and resolve_symbol(question) is None:

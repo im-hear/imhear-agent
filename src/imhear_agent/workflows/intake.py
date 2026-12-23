@@ -12,6 +12,7 @@ from imhear_agent.schemas import AgentContext
 from imhear_agent.schemas.common import AgentRequest, Contract, Symbol
 
 from .market.evidence import Horizon
+from .news_symbols import news_symbol
 
 Intent = Literal[
     "MARKET", "NEWS", "ANALYSIS", "DECISION", "ORDER_DRAFT", "ANALYZED_DRAFT", "NAVIGATE", "GUIDE"
@@ -176,11 +177,21 @@ def classify(question: Question) -> Route:
             destinations = [target for target in destinations if target != "ASSETS"]
         if len(destinations) == 1:
             navigation = navigation_route(question, destinations[0])
+    news = any(word in compact for word in ("뉴스", "기사", "공시"))
+    if news and not navigation:
+        target = news_symbol(question.query, question.symbol)
+        if not target:
+            return Route(message="뉴스·공시를 조회할 종목을 한 개 지정해 주세요.")
+        if not re.search(
+            "매수|매도|구매|주문|초안|판단|살까|팔까|현재가|주가|차트|시세|등락", compact
+        ):
+            return Route(intent="NEWS", symbol=target)
+        if target != symbol:
+            return Route(message="이 종목은 뉴스·공시만 조회할 수 있어요.")
     if not symbol:
         if navigation:
             return navigation
         return Route(message="지원하는 국내 종목을 한 개 지정해 주세요.")
-    news = any(word in compact for word in ("뉴스", "기사", "공시"))
     market = any(word in compact for word in ("현재가", "주가", "차트", "시세", "등락"))
     decision = any(word in compact for word in ("판단", "살까", "팔까", "매수할까", "매도할까"))
     buy, sell = "매수" in compact or "구매" in compact, "매도" in compact

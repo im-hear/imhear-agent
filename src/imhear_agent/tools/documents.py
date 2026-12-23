@@ -4,7 +4,7 @@ import httpx
 import psycopg
 from pydantic import Field
 
-from imhear_agent.clients.documents import Hit, Search, Source, search
+from imhear_agent.clients.documents import Hit, Search, SourceFilter, search, sources_for
 from imhear_agent.schemas import AgentContext
 from imhear_agent.schemas.common import AgentRole
 
@@ -15,7 +15,7 @@ from .registry import ToolRegistry
 
 class DocumentQuery(ToolPayload):
     days: int = Field(default=30, ge=1, le=366)
-    source: Source | None = None
+    source: SourceFilter | None = None
     limit: int = Field(default=4, ge=1, le=5)
 
 
@@ -39,7 +39,7 @@ def news_executor(context: AgentContext, lookup=search):
             raise ToolNoData
         if len(hits) > request.limit or any(
             hit.symbol != context.symbol
-            or (data.source and hit.source != data.source)
+            or hit.source not in sources_for(data.source)
             or hit.collected_at > context.cutoff_at
             or (hit.published_at and hit.published_at > context.cutoff_at)
             for hit in hits
