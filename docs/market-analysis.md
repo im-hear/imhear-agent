@@ -70,7 +70,8 @@ RUN_MARKET_LLM=1 uv run --frozen --env-file .env pytest -qs tests/live_market.py
 
 기존 질문 분류기의 MARKET에서 단순 현재가는 QUOTE, 추세는 TREND로 구분한다.
 한 달·3개월·1년은 recent·quarter·year에 대응하고 기간 없는 추세는 recent로 처리한다.
-기존 6개 종목과 별칭을 지원하며 종목 충돌, 복수 기간, 지원하지 않는 기간에는 다시 묻는다.
+기본 6개 종목과 별칭을 지원하며, 현대글로비스(086280)는 시장 조회 전용으로 추가 지원한다.
+종목 충돌, 복수 기간, 지원하지 않는 기간에는 다시 묻는다.
 
 ## 내부 시장 분석 API (#51)
 

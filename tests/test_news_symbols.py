@@ -12,6 +12,7 @@ from imhear_agent.workflows.semantic_intent import route_question
     [
         ("현대글로비스 배당기준일 변경 공시", None, "086280"),
         ("086280 최근 공시", None, "086280"),
+        ("086280 뉴스와 공시 알려줘", None, "086280"),
         ("카카오뱅크 뉴스", None, "323410"),
         ("최근 뉴스 요약해 줘", "086280", "086280"),
         ("현대글로비스 뉴스", "005930", None),
@@ -27,8 +28,9 @@ def test_target(text, selected, wanted):
     assert route.intent == ("NEWS" if wanted else None)
 
 
-def test_market_and_order_not_extended():
-    for q in ["현대글로비스 현재가", "현대글로비스 뉴스 보고 살까", "현대글로비스 1주 매수 초안"]:
+def test_market_support_does_not_extend_trade_routes():
+    assert classify(Question(query="현대글로비스 현재가")).intent == "MARKET"
+    for q in ["현대글로비스 뉴스 보고 살까", "현대글로비스 1주 매수 초안"]:
         assert classify(Question(query=q)).intent is None
     assert sources_for("news") == ["wikinews", "policy"]
     assert sources_for("opendart") == ["opendart"]

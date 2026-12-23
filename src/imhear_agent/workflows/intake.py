@@ -42,6 +42,8 @@ ALIASES = {
     "035720": ("카카오",),
     "373220": ("lg에너지솔루션", "엘지에너지솔루션", "lg엔솔"),
 }
+MARKET_ONLY_ALIASES = {"086280": ("현대글로비스",)}
+MARKET_ALIASES = {**ALIASES, **MARKET_ONLY_ALIASES}
 
 
 class ConversationTurn(Contract):
@@ -107,18 +109,26 @@ def navigation_route(question: Question, destination: Destination) -> Route | No
     )
 
 
-def resolve_symbol(question: Question) -> Symbol | None:
+def _resolve_symbol(question: Question, aliases: dict[str, tuple[str, ...]]) -> Symbol | None:
     query = unicodedata.normalize("NFKC", question.query).casefold()
     compact = compact_query(question)
     if _UNSUPPORTED_SYMBOL.search(compact):
         return None
     symbols = set(re.findall(r"(?<![\d,])[0-9]{6}(?![\d,]|\s*(?:원|주))", query))
-    for symbol, aliases in ALIASES.items():
-        if any(alias in compact for alias in aliases):
+    for symbol, names in aliases.items():
+        if any(alias in compact for alias in names):
             symbols.add(symbol)
     if question.symbol:
         symbols.add(question.symbol)
-    return next(iter(symbols)) if len(symbols) == 1 and symbols.issubset(ALIASES) else None
+    return next(iter(symbols)) if len(symbols) == 1 and symbols.issubset(aliases) else None
+
+
+def resolve_symbol(question: Question) -> Symbol | None:
+    return _resolve_symbol(question, ALIASES)
+
+
+def resolve_market_symbol(question: Question) -> Symbol | None:
+    return _resolve_symbol(question, MARKET_ALIASES)
 
 
 def build_context(question: Question, route: Route) -> AgentContext:
@@ -191,6 +201,14 @@ def classify(question: Question) -> Route:
     if not symbol:
         if navigation:
             return navigation
+        market_symbol = resolve_market_symbol(question)
+        if (
+            market_symbol
+            and not news
+            and not re.search("판단|살까|팔까|매수|매도|구매|주문|초안|추천", compact)
+        ):
+            market = any(word in compact for word in ("현재가", "주가", "차트", "시세", "등락"))
+            return market_route(compact, market_symbol, market)
         return Route(message="지원하는 국내 종목을 한 개 지정해 주세요.")
     market = any(word in compact for word in ("현재가", "주가", "차트", "시세", "등락"))
     decision = any(word in compact for word in ("판단", "살까", "팔까", "매수할까", "매도할까"))
