@@ -86,6 +86,12 @@ class FirstSignal:
         return SimpleNamespace(result=Ranking(indices=[0]))
 
 
+def proof_text(hit, ordinal):
+    if ordinal == hit.total_ordinal and hit.total_text:
+        return (hit.opening or hit.content) + " " + hit.total_text
+    return hit.content if ordinal == hit.ordinal else hit.opening
+
+
 def supported(claim, hits, case):
     return case.phrase in claim.claim and all(
         any(
@@ -93,9 +99,13 @@ def supported(claim, hits, case):
             and e.version == str(h.revision)
             and e.url == h.url
             and e.source == h.source
-            and (e.ordinal == h.ordinal or (e.ordinal == 0 and h.opening))
+            and (
+                e.ordinal == h.ordinal
+                or (e.ordinal == 0 and h.opening)
+                or (e.ordinal == h.total_ordinal and h.total_text and h.source == "opendart")
+            )
             and any(
-                word in "".join((h.content if e.ordinal == h.ordinal else h.opening).split())
+                word in "".join(proof_text(h, e.ordinal).split())
                 for word in (("자기주식", "자사주") if case.phrase == "자사주" else (case.phrase,))
             )
             and e.published_at == h.published_at

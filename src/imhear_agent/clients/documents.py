@@ -36,6 +36,8 @@ class Hit(Contract):
     published_date: date
     published_at: Timestamp | None
     collected_at: Timestamp
+    total_text: Text | None = Field(default=None, max_length=800, repr=False)
+    total_ordinal: int | None = Field(default=None, ge=0)
     opening: Text | None = Field(default=None, max_length=800, repr=False)
     content: Text = Field(max_length=800, repr=False)
 
@@ -119,14 +121,23 @@ WITH ranked AS (
  AND (published_at IS NULL OR published_at<=%(cutoff)s)
  AND collected_at<=%(cutoff)s AND prepared_at<=%(cutoff)s AND indexed_at<=%(cutoff)s
 ), best AS (
- SELECT DISTINCT ON (document_id) * FROM ranked ORDER BY document_id,distance,ordinal
+ SELECT * FROM (
+  SELECT DISTINCT ON (document_id) * FROM ranked ORDER BY document_id,distance,ordinal
+ ) per_doc ORDER BY distance,published_date DESC,document_id LIMIT %(limit)s
 )
 SELECT b.document_id,b.revision,b.symbol,b.source,b.url,b.license,b.published_date,
-       b.published_at,b.collected_at,b.content,b.ordinal,first_chunk.content AS opening
+       b.published_at,b.collected_at,b.content,b.ordinal,first_chunk.content AS opening,
+       totals.content AS total_text,totals.ordinal AS total_ordinal
 FROM best b LEFT JOIN ranked first_chunk
   ON b.source='opendart' AND b.ordinal<>0 AND first_chunk.ordinal=0
   AND first_chunk.document_id=b.document_id AND first_chunk.revision=b.revision
-ORDER BY b.distance,b.published_date DESC,b.document_id LIMIT %(limit)s
+LEFT JOIN LATERAL (
+ SELECT t.content,t.ordinal FROM ranked t
+ WHERE b.source='opendart' AND t.document_id=b.document_id AND t.revision=b.revision
+ AND strpos(chr(10)||t.content,chr(10)||'계'||chr(10)||'-'||chr(10))>0
+ ORDER BY t.ordinal LIMIT 1
+) totals ON true
+ORDER BY b.distance,b.published_date DESC,b.document_id
 """
 
 
