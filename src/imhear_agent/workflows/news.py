@@ -27,6 +27,15 @@ SIGNALS = (
 )
 
 
+def signals(content):
+    text = "".join(content.split())
+    return [
+        label
+        for pattern, label in SIGNALS
+        if any(word.replace(" ", "") in text for word in pattern.split("|"))
+    ]
+
+
 class Ranking(Contract):
     indices: list[int]
 
@@ -60,10 +69,11 @@ class DocumentAgent(NewsAgent):
         hits = Matches.model_validate(raw).hits
         options = []
         for hit in hits:
-            text = "".join(hit.content.split())
-            for pattern, label in SIGNALS:
-                if any(word.replace(" ", "") in text for word in pattern.split("|")):
-                    options.append((hit, label))
+            labels = signals(hit.content)
+            if not labels and hit.source == "opendart" and hit.ordinal and hit.opening:
+                labels = signals(hit.opening)
+                hit = hit.model_copy(update={"content": hit.opening, "ordinal": 0, "opening": None})
+            options.extend((hit, label) for label in labels)
         if not options:
             return NewsResponse(
                 **scope,

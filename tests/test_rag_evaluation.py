@@ -26,3 +26,15 @@ def test_wrong_document_is_not_a_grounded_answer():
 def test_timeout_is_not_valid_abstention():
     report = asyncio.run(evaluate(CASES[3:4], AsyncMock(side_effect=TimeoutError())))
     assert report["abstention"] == 0 and not report["passed"]
+
+
+def test_ranking_without_signal_requires_actual_opening_evidence():
+    hit = list(corpus())[1].model_copy(update={"ordinal": 1, "content": "수량 표"})
+
+    async def run(opening):
+        lookup = AsyncMock(return_value=[hit.model_copy(update={"opening": opening})])
+        return await evaluate(CASES[1:2], lookup)
+
+    assert not asyncio.run(run(None))["passed"]
+    assert not asyncio.run(run("배당 기준일"))["passed"]
+    assert asyncio.run(run("자기 주식 취득 결과"))["passed"]

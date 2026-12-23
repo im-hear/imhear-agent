@@ -93,7 +93,11 @@ def supported(claim, hits, case):
             and e.version == str(h.revision)
             and e.url == h.url
             and e.source == h.source
-            and e.ordinal == h.ordinal
+            and (e.ordinal == h.ordinal or (e.ordinal == 0 and h.opening))
+            and any(
+                word in "".join((h.content if e.ordinal == h.ordinal else h.opening).split())
+                for word in (("자기주식", "자사주") if case.phrase == "자사주" else (case.phrase,))
+            )
             and e.published_at == h.published_at
             and e.collected_at == h.collected_at
             and e.published_date == h.published_date
