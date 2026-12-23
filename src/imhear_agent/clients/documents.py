@@ -36,6 +36,7 @@ class Hit(Contract):
     published_date: date
     published_at: Timestamp | None
     collected_at: Timestamp
+    opening: Text | None = Field(default=None, max_length=800, repr=False)
     content: Text = Field(max_length=800, repr=False)
 
     @model_validator(mode="after")
@@ -120,9 +121,12 @@ WITH ranked AS (
 ), best AS (
  SELECT DISTINCT ON (document_id) * FROM ranked ORDER BY document_id,distance,ordinal
 )
-SELECT document_id,revision,symbol,source,url,license,published_date,published_at,
-       collected_at,content,ordinal FROM best
-ORDER BY distance,published_date DESC,document_id LIMIT %(limit)s
+SELECT b.document_id,b.revision,b.symbol,b.source,b.url,b.license,b.published_date,
+       b.published_at,b.collected_at,b.content,b.ordinal,first_chunk.content AS opening
+FROM best b LEFT JOIN ranked first_chunk
+  ON b.source='opendart' AND b.ordinal<>0 AND first_chunk.ordinal=0
+  AND first_chunk.document_id=b.document_id AND first_chunk.revision=b.revision
+ORDER BY b.distance,b.published_date DESC,b.document_id LIMIT %(limit)s
 """
 
 
