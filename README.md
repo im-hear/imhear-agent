@@ -122,7 +122,8 @@ KST 게시일과 수집·준비·색인 시각을 제한하고 문서마다 가�
 뉴스·공시 단독 질문은 DATA config/news-kospi-targets.json을 복사한
 src/imhear_agent/workflows/news_symbols.json 중 숫자 6자리 종목만 사용한다.
 마스터 갱신 시 동일 파일을 다시 복사하고 tests/test_news_symbols.py를 실행한다.
-선택 종목과 언급 종목이 다르면 재질문한다. 주문·시장 분석 허용 목록은 그대로 둔다.
+선택 종목과 언급 종목이 다르면 재질문한다. 이 뉴스 허용 목록은 주문 허용 목록과 별개이며,
+시장 분석 추가 종목은 docs/market-analysis.md의 지원 목록에서 따로 관리한다.
 뉴스는 Wikinews와 정책브리핑, 공시는 OpenDART만 조회한다.
 
 ### 뉴스·공시 회귀 평가 (#71)
